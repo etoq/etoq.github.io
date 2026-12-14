@@ -1,13 +1,20 @@
 export type GraphicsQuality = "full" | "lite";
-export const ELF_INTRO_DURATION = 1050;
+export const ELF_INTRO_DURATION = 1800;
 export const sceneCenterX = [0.68, 0.70, 0.72, 0.29] as const;
 export const sceneCenterY = [0.48, 0.44, 0.58, 0.46] as const;
 
 export type ElfFrame = {
   phase: number;
-  selected: readonly number[];
-  quality: GraphicsQuality;
+  time: number;
+  pointerX: number;
+  pointerY: number;
   reduced: boolean;
+  selected: readonly number[];
+  quality?: GraphicsQuality;
+  velocity?: number;
+  energy?: number;
+  intro?: number;
+  recordPan?: number;
 };
 
 export const ELF_FRAME_EVENT = "eto:elf-frame";
@@ -21,3 +28,36 @@ export const elfInstructions = [
   { offset: 20, bytes: "75 f6", code: "jnz decode" },
   { offset: 22, bytes: "c3", code: "ret" },
 ] as const;
+
+export type SceneSize = {
+  width: number;
+  height: number;
+  canvasHeight: number;
+  pixelRatio: number;
+  headerBottom: number;
+  footerHeight: number;
+  copyTops: number[];
+  copyRights: number[];
+  recordTop: number;
+  recordRight: number;
+};
+
+export type SceneRequest = {
+  frame: ElfFrame;
+  geometry?: SceneSize;
+  preview: number;
+  locale: "ru" | "en";
+};
+
+export type SceneResponse = {
+  stage: number;
+  targets: { x: number; y: number; width: number; height: number }[];
+};
+
+export type WorkerInput = { canvas: OffscreenCanvas; fontUrl: string } | SceneRequest;
+export const materialNames = ["analyze.py", "notes.md", "rule.yar"];
+export const profileNames = ["linux", "reverse", "ctf"];
+export const articleNames = {
+  ru: ["Статический анализ", "Динамический анализ"],
+  en: ["Static analysis", "Dynamic analysis"],
+};

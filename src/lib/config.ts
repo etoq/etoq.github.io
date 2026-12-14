@@ -19,6 +19,9 @@ export function localPath(path: string) {
   return `${config.basePath}${path}`;
 }
 
+// The page and the rendering worker use the same resource and browser cache.
+export const monoFontPath = localPath("/fonts/ibm-plex-mono-regular.woff2");
+
 export function absoluteUrl(path: string) {
   return `${config.siteUrl}${localPath(path)}`;
 }

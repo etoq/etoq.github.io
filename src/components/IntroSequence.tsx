@@ -19,6 +19,7 @@ export default function IntroSequence() {
     if (!playing) return;
     const root = document.getElementById("portfolio");
     if (!root) return;
+    root.dataset.introStarted = String(performance.now());
     root.dataset.introState = "playing";
     timerRef.current = window.setTimeout(() => finishRef.current(), ELF_INTRO_DURATION);
     return () => {

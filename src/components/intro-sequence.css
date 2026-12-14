@@ -111,3 +111,11 @@
 @media (prefers-reduced-motion: reduce) {
   .signature-intro { display: none; }
 }
+
+.portfolio[data-intro-state="playing"] :is(.site-header, .story-track, .site-footer, .reading-progress) {
+  animation: intro-content 1800ms ease-out both;
+}
+@keyframes intro-content {
+  0%, 62% { opacity: 0; }
+  100% { opacity: 1; }
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ELF_FRAME_EVENT, type ElfFrame } from "@/lib/elf";
+import { ELF_FRAME_EVENT, ELF_INTRO_DURATION, type ElfFrame } from "@/lib/elf";
 import { readSceneState, sceneUrl, sectionForHash, type SceneState } from "@/lib/scene-state";
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
@@ -15,11 +15,12 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     const scenes = Array.from(root.querySelectorAll<HTMLElement>(".story-scene"));
     const nav = Array.from(root.querySelectorAll<HTMLAnchorElement>("[data-section-link]"));
     const language = root.querySelector<HTMLAnchorElement>("[data-language-link]");
-    const layer = root.querySelector<HTMLElement>(".elf-motion");
     const bar = root.querySelector<HTMLElement>(".reading-progress");
     const footer = root.querySelector<HTMLElement>("[data-sample-location]");
     const panel = root.querySelector<HTMLDetailsElement>(".focus-console");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const scrollTimeline = CSS.supports("animation-timeline: view()") &&
+      CSS.supports("animation-range: entry 0% exit 100%");
     const fine = matchMedia("(hover: hover) and (pointer: fine)");
     const controller = new AbortController();
     const { signal } = controller;
@@ -27,10 +28,17 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     let starts: number[] = [];
     let limit = 0;
     let active = -1;
+    let pinned = false;
+    let focusOnArrival = -1;
     let frameId = 0;
-    let previousPhase = -1;
-    let pointerX = 0, pointerY = 0;
-    let pointerChanged = false;
+    let phase = -1;
+    let lastFrame = 0;
+    let elapsed = 0;
+    let targetX = 0, targetY = 0;
+    let x = 0, y = 0;
+    let velocity = 0, targetVelocity = 0;
+    let lastScroll = 0, lastTop = scrollY;
+    let selected = scenes.map(scene => Number(scene.dataset.selected) || 0);
     let pendingUrl = 0;
     let navigating = false;
     let previousUrl = "";
@@ -44,10 +52,12 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
 
     // Read geometry on resize only. Text scrolls natively, independently of the canvas.
     function measure() {
+      const next = scrollTimeline && !reduced.matches;
+      if (pinned !== next) { pinned = next; active = -1; }
       starts = scenes.map(scene => scene.offsetTop);
       limit = Math.max(0, document.documentElement.scrollHeight - innerHeight);
       updateBar();
-      invalidate();
+      requestFrame();
     }
 
     function position() {
@@ -67,12 +77,17 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       return index + clamp(1 - remaining / Math.max(1, Math.min(distance, innerHeight)));
     }
 
+    // The title passes to the next chapter at the midpoint of the CSS dissolve.
+    function activeSection(camera: number) {
+      return pinned ? Math.floor(camera + 0.14) : Math.round(camera);
+    }
+
     function snapshot(): SceneState {
       const progress = position();
       return {
         locale: root.dataset.locale === "en" ? "en" : "ru",
         selected: scenes.map(scene => Number(scene.dataset.selected) || 0),
-        section: Math.round(cameraPhase(progress)), progress, focus: panel?.open ?? false,
+        section: activeSection(cameraPhase(progress)), progress, focus: panel?.open ?? false,
       };
     }
 
@@ -103,25 +118,27 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       if (!frameId && !document.hidden && !signal.aborted) frameId = requestAnimationFrame(update);
     }
 
-    function invalidate() {
-      previousPhase = -1;
-      pointerChanged = true;
-      requestFrame();
-    }
-
-    function update() {
+    function update(now: number) {
       frameId = 0;
+      if (document.hidden || signal.aborted) return;
       const camera = cameraPhase(position());
-      const stage = Math.round(camera);
+      const stage = activeSection(camera);
       const lite = root.dataset.graphics === "lite";
       const still = reduced.matches;
-      if (pointerChanged && layer) {
-        pointerChanged = false;
-        layer.style.transform = lite || still || (!pointerX && !pointerY) ? ""
-          : `translate3d(${(pointerX * 9).toFixed(1)}px, ${(pointerY * 6).toFixed(1)}px, 0)`;
-      }
+      const delta = lastFrame ? clamp((now - lastFrame) / 1000, 0, 0.1) : 1 / 60;
+      lastFrame = now;
+      elapsed += delta;
       if (stage !== active) {
+        const hadFocus = active >= 0 && scenes[active].contains(document.activeElement);
         active = stage;
+        scenes.forEach((scene, index) => {
+          if (pinned) scene.dataset.current = String(index === stage);
+          else delete scene.dataset.current;
+        });
+        if (focusOnArrival === stage || (pinned && hadFocus && !navigating)) {
+          focusHeading(stage);
+          focusOnArrival = -1;
+        }
         root.dataset.activeSection = scenes[stage].id;
         nav.forEach((link, index) => {
           if (index === stage) link.setAttribute("aria-current", "location");
@@ -129,23 +146,48 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
         });
         if (footer) footer.textContent = locations[stage];
       }
-      const phase = still || lite ? stage : camera;
-      if (phase === previousPhase) return;
-      previousPhase = phase;
+      // Damping is time based, so a dropped frame never slows the camera or the pointer.
+      const speed = targetVelocity * Math.exp(-Math.max(0, now - lastScroll) * 0.007);
+      velocity += (speed - velocity) * (1 - Math.exp(-delta * 9));
+      if (still || Math.abs(velocity) < 0.002) velocity = 0;
+      const energy = Math.abs(velocity);
+      const response = 1 - Math.exp(-delta * 12);
+      x += (targetX - x) * response;
+      y += (targetY - y) * response;
+      if (still || lite) x = y = targetX = targetY = 0;
+      if (still) phase = stage;
+      else if (phase < 0 || Math.abs(camera - phase) < 0.0001) phase = camera;
+      else phase += (camera - phase) * (1 - Math.exp(-delta * (12 - energy * 4)));
+      const intro = !still && root.dataset.introState === "playing"
+        ? clamp((now - Number(root.dataset.introStarted)) / ELF_INTRO_DURATION) : 1;
       const detail: ElfFrame = {
-        phase, reduced: still, quality: lite ? "lite" : "full",
-        selected: scenes.map(scene => Number(scene.dataset.selected) || 0),
+        phase, time: elapsed, pointerX: x, pointerY: y, reduced: still,
+        selected, quality: lite ? "lite" : "full", velocity, energy, intro,
+        recordPan: pinned ? Math.min(scrollY, Math.max(0, starts[1] - innerHeight)) : scrollY,
       };
       dispatchEvent(new CustomEvent<ElfFrame>(ELF_FRAME_EVENT, { detail }));
+      if (!still) requestFrame();
     }
 
     function onScroll() {
+      const now = performance.now();
+      const interval = clamp(now - lastScroll, 16, 120) / 1000;
+      targetVelocity = clamp((scrollY - lastTop) / Math.max(1, innerHeight) / interval / 2.5, -1, 1);
+      lastScroll = now;
+      lastTop = scrollY;
       updateBar();
       requestFrame();
       scheduleUrl();
     }
 
-    function goTo(section: number) {
+    function focusHeading(index: number) {
+      const heading = scenes[index].querySelector<HTMLElement>("h1,h2");
+      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+    }
+
+    function goTo(section: number, moveFocus = false) {
+      focusOnArrival = moveFocus && section !== active ? section : -1;
+      if (moveFocus && section === active) focusHeading(section);
       const index = clamp(section, 0, scenes.length - 1);
       const state = snapshot();
       writeState(state);
@@ -157,6 +199,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
 
     function restore(state: SceneState) {
       clearTimeout(pendingUrl);
+      focusOnArrival = -1;
       previousUrl = location.href;
       historySection = state.section;
       navigating = true;
@@ -167,6 +210,8 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       const end = starts[index + 1] ?? limit;
       scrollTo({ top: starts[index] + (state.progress - index) * (end - starts[index]), behavior: "instant" });
       onScroll();
+      phase = -1;
+      velocity = targetVelocity = 0;
     }
 
     function onHistory() {
@@ -184,17 +229,27 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
         const next: SceneState = { ...state, locale: state.locale === "ru" ? "en" : "ru" };
         writeState(next, true);
         restore(next);
+        if (!reduced.matches) {
+          root.querySelectorAll(".scene-content, .site-header nav, .site-footer").forEach(element => {
+            element.animate([{ opacity: 0.12 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+          });
+        }
         return;
       }
       if (!nav.includes(link) && !link.getAttribute("href")?.startsWith("#")) return;
       const index = sectionForHash(link.hash);
       if (index < 0) return;
       event.preventDefault();
-      goTo(index);
-      if (link.hash === "#main" || link.closest(".story-track")) {
-        const heading = scenes[index].querySelector<HTMLElement>("h1,h2");
-        if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
-      }
+      goTo(index, link.hash === "#main" || Boolean(link.closest(".story-track")));
+    }, { signal });
+    // Keep every section searchable and reachable with Tab. Bring the incoming
+    // scene into view when keyboard focus advances beyond the current one.
+    root.addEventListener("focusin", event => {
+      if (!pinned || !(event.target instanceof HTMLElement)) return;
+      const scene = event.target.closest<HTMLElement>(".story-scene");
+      if (!scene || scene.dataset.current !== "false") return;
+      const index = scenes.indexOf(scene);
+      if (index >= 0) scrollTo({ top: starts[index], behavior: "instant" });
     }, { signal });
     window.addEventListener("keydown", event => {
       if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
@@ -204,16 +259,15 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     }, { signal });
     window.addEventListener("pointermove", event => {
       if (!fine.matches || reduced.matches || root.dataset.graphics === "lite" || event.pointerType === "touch") return;
-      pointerChanged = true;
-      pointerX = clamp(event.clientX / innerWidth * 2 - 1, -1, 1);
-      pointerY = clamp(event.clientY / innerHeight * 2 - 1, -1, 1);
+      targetX = clamp(event.clientX / innerWidth * 2 - 1, -1, 1);
+      targetY = clamp(event.clientY / innerHeight * 2 - 1, -1, 1);
       requestFrame();
     }, { signal, passive: true });
-    document.addEventListener("pointerleave", () => { pointerX = pointerY = 0; pointerChanged = true; requestFrame(); }, { signal });
+    document.addEventListener("pointerleave", () => { targetX = targetY = 0; requestFrame(); }, { signal });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         cancelAnimationFrame(frameId);
-        frameId = 0;
+        frameId = lastFrame = 0;
       } else measure();
     }, { signal });
     window.addEventListener("scroll", onScroll, { signal, passive: true });
@@ -221,11 +275,12 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     window.addEventListener("popstate", onHistory, { signal });
     window.addEventListener("hashchange", onHistory, { signal });
     panel?.addEventListener("toggle", scheduleUrl, { signal });
-    reduced.addEventListener("change", invalidate, { signal });
+    reduced.addEventListener("change", measure, { signal });
     const resize = new ResizeObserver(measure);
     scenes.forEach(scene => resize.observe(scene));
     const changes = new MutationObserver(() => {
-      invalidate();
+      selected = scenes.map(scene => Number(scene.dataset.selected) || 0);
+      requestFrame();
       scheduleUrl();
     });
     changes.observe(root, { subtree: true, attributes: true, attributeFilter: ["data-selected", "data-graphics", "data-locale"] });
@@ -239,6 +294,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       resize.disconnect();
       changes.disconnect();
       history.scrollRestoration = previousRestoration;
+      scenes.forEach(scene => { delete scene.dataset.current; });
       delete root.dataset.motionReady;
     };
   }, [onRestore]);
