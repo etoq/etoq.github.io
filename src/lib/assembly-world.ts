@@ -12,9 +12,7 @@ type Listing = {
   instructions: readonly Instruction[];
 };
 type Connection = { from: string; to: string; bend: number; label?: string };
-type WorldFocus = { block: string; zoom: number; angle: number; arc: number };
-export type AssemblyWorldView = { focusX: number; focusY: number; arrival: number; cameraZoom: number };
-
+type WorldFocus = { block: string; zoom: number; angle: number };
 const listings: Listing[] = [
   {
     id: "entry", label: "inspect_elf", address: 0x402000,
@@ -105,18 +103,14 @@ const connections: Connection[] = [
 ];
 
 const foci: WorldFocus[] = [
-  { block: "header", zoom: 0.95, angle: -0.12, arc: -260 },
-  { block: "sections", zoom: 0.92, angle: -0.07, arc: 320 },
-  { block: "decode", zoom: 0.98, angle: 0.035, arc: -250 },
-  { block: "data", zoom: 1.02, angle: 0.045, arc: 0 },
+  { block: "header", zoom: 0.95, angle: -0.12 },
+  { block: "sections", zoom: 0.92, angle: -0.07 },
+  { block: "decode", zoom: 0.98, angle: 0.035 },
+  { block: "data", zoom: 1.02, angle: 0.045 },
 ];
 
 function clamp(value: number, minimum = 0, maximum = 1) {
   return Math.max(minimum, Math.min(maximum, value));
-}
-function smooth(value: number) {
-  const bounded = clamp(value);
-  return bounded * bounded * (3 - 2 * bounded);
 }
 function mix(from: number, to: number, fraction: number) {
   return from + (to - from) * fraction;
@@ -254,7 +248,7 @@ export function createAssemblyWorld() {
   }
 
   function focusWeight(id: string, phase: number) {
-    return foci.reduce((weight, focus, index) => focus.block === id ? weight + smooth(1 - Math.abs(phase - index)) : weight, 0);
+    return Number(foci[phase].block === id);
   }
 
   function drawConnection(context: CanvasRenderingContext2D, connection: Connection, index: number, frame: ElfFrame) {
@@ -272,11 +266,10 @@ export function createAssemblyWorld() {
     context.moveTo(startX, startY);
     context.bezierCurveTo(controlX, startY + 110, controlX, endY - 110, endX, endY);
     context.lineWidth = mix(0.8, 1.4, active);
-    const energy = frame.reduced ? 0 : (frame.energy ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
-    context.strokeStyle = `rgba(55, 187, 164, ${mix(0.28, 0.68, active) + energy * 0.15})`;
+    context.strokeStyle = `rgba(55, 187, 164, ${mix(0.28, 0.68, active)})`;
     context.stroke();
     context.setLineDash([mix(8, 24, active), 280]);
-    context.lineDashOffset = frame.reduced ? 0 : -frame.time * mix(20, 42, active) - index * 53;
+    context.lineDashOffset = -index * 53;
     context.strokeStyle = `rgba(173, 255, 228, ${mix(0.3, 0.9, active)})`;
     context.stroke();
     context.setLineDash([]);
@@ -289,21 +282,18 @@ export function createAssemblyWorld() {
     }
   }
 
-  function drawListing(context: CanvasRenderingContext2D, listing: Listing, frame: ElfFrame, arrival: number) {
+  function drawListing(context: CanvasRenderingContext2D, listing: Listing, frame: ElfFrame) {
     const texture = textures.get(listing.id);
     if (!texture) return;
     const active = focusWeight(listing.id, frame.phase);
     if (frame.quality === "lite" && active <= 0.01) return;
-    const depthX = frame.reduced ? 0 : frame.pointerX * listing.depth * 0.13;
-    const depthY = frame.reduced ? 0 : frame.pointerY * listing.depth * 0.075;
     context.save();
-    context.translate(listing.x + depthX, listing.y + depthY);
+    context.translate(listing.x, listing.y);
     context.transform(1, -listing.depth * 0.00032, -0.035, 1, 0, 0);
-    context.globalAlpha *= mix(0.66, 0.88 - arrival * 0.25, active);
+    context.globalAlpha *= mix(0.66, 0.63, active);
     context.drawImage(texture, -10, -10, texture.width / pixelRatio, texture.height / pixelRatio);
     if (active > 0.01) {
-      const row = frame.reduced ? 0 : Math.floor(frame.time / 0.58) % listing.instructions.length;
-      const baseline = 65 + row * 33;
+      const baseline = 65;
       const light = context.createLinearGradient(0, 0, listing.width, 0);
       light.addColorStop(0, `rgba(10, 186, 181, ${active * 0.24})`);
       light.addColorStop(1, "#0abab500");
@@ -320,13 +310,13 @@ export function createAssemblyWorld() {
     context.restore();
   }
 
-  function drawMemoryRibbon(context: CanvasRenderingContext2D, cameraX: number, cameraY: number, frame: ElfFrame) {
+  function drawMemoryRibbon(context: CanvasRenderingContext2D, cameraX: number, cameraY: number) {
     context.save();
     context.translate(580 - cameraX * 0.045, 1445 - cameraY * 0.035);
     context.transform(1, -0.14, 0.3, 0.7, 0, 0);
     const byteValues = ["7f", "45", "4c", "46", "02", "01", "01", "00", "ad", "bc", "a7", "00", "65", "74", "6f", "00"];
     context.font = `400 19px ${fontFamily}`;
-    const selected = frame.reduced ? 8 : 8 + Math.floor(frame.time / 0.72) % 3;
+    const selected = 8;
     byteValues.forEach((byte, index) => {
       const x = index * 48;
       context.fillStyle = index === selected ? "#0abab529" : "#03101280";
@@ -342,54 +332,26 @@ export function createAssemblyWorld() {
     context.restore();
   }
 
-  function draw(context: CanvasRenderingContext2D, width: number, height: number, frame: ElfFrame): AssemblyWorldView {
-    const phase = clamp(frame.phase, 0, 3);
-    const index = Math.min(2, Math.floor(phase));
-    const fraction = phase - index;
-    const blend = smooth(fraction);
-    const current = foci[index];
-    const next = foci[index + 1];
-    const from = byId.get(current.block)!;
-    const to = byId.get(next.block)!;
-    const focusX = mix(from.x + from.width / 2, to.x + to.width / 2, blend);
-    const focusY = mix(from.y + listingHeight(from) / 2, to.y + listingHeight(to) / 2, blend);
-    const travel = 4 * blend * (1 - blend);
-    const arrival = 1 - 0.9 * travel;
-    const energy = frame.reduced ? 0 : (frame.energy ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
-    const velocity = frame.reduced ? 0 : (frame.velocity ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
-    const entrance = smooth(((frame.intro ?? 1) - 0.12) / 0.88);
-    const cameraX = focusX + travel * current.arc + velocity * 55;
-    const cameraY = focusY - travel * 180 + energy * 22;
-    const cameraZoom = mix(current.zoom, next.zoom, blend) * (1 - travel * 0.36) * (1 - energy * 0.1) * (0.62 + entrance * 0.38);
-    const angle = mix(current.angle, next.angle, blend) + Math.sin(blend * Math.PI * 2) * 0.035 + velocity * 0.018;
+  // The world is painted in one fixed pose for each section, then composited while scrolling.
+  function draw(context: CanvasRenderingContext2D, width: number, height: number, frame: ElfFrame) {
+    const { phase, quality } = frame;
+    const focus = foci[phase];
+    const listing = byId.get(focus.block)!;
+    const cameraX = listing.x + listing.width / 2;
+    const cameraY = listing.y + listingHeight(listing) / 2;
     const mobile = width < 760;
-    const scale = (mobile ? clamp(width / 680, 0.43, 0.78) : clamp(width / 1600, 0.72, 1.16)) * cameraZoom;
-    const pointerX = frame.reduced ? 0 : frame.pointerX * 16;
-    const pointerY = frame.reduced ? 0 : frame.pointerY * 10;
-    const originX = width * (mobile ? 0.5 : mix(sceneCenterX[index], sceneCenterX[index + 1], blend)) + pointerX;
-    const originY = height * (mobile ? 0.26 : mix(sceneCenterY[index], sceneCenterY[index + 1], blend)) + pointerY;
+    const scale = (mobile ? clamp(width / 680, 0.43, 0.78) : clamp(width / 1600, 0.72, 1.16)) * focus.zoom;
     context.save();
-    context.globalAlpha *= 0.22 + entrance * 0.78;
-    context.translate(originX, originY);
-    context.rotate(angle);
+    context.translate(width * (mobile ? 0.5 : sceneCenterX[phase]), height * (mobile ? 0.26 : sceneCenterY[phase]));
+    context.rotate(focus.angle);
     context.transform(1, -0.065, -0.12, 1, 0, 0);
     context.scale(scale, scale);
     context.translate(-cameraX, -cameraY);
-    drawAddressField(context, cameraX, cameraY, frame.quality === "lite");
-    if (frame.quality !== "lite" || phase > 2.3) drawMemoryRibbon(context, cameraX, cameraY, frame);
-    connections.forEach((connection, connectionIndex) => drawConnection(context, connection, connectionIndex, frame));
-    listings.forEach((listing) => drawListing(context, listing, frame, arrival));
+    drawAddressField(context, cameraX, cameraY, quality === "lite");
+    if (quality !== "lite" || phase === 3) drawMemoryRibbon(context, cameraX, cameraY);
+    connections.forEach((connection, index) => drawConnection(context, connection, index, frame));
+    listings.forEach(item => drawListing(context, item, frame));
     context.restore();
-    const x = (focusX - cameraX) * scale;
-    const y = (focusY - cameraY) * scale;
-    const skewX = x - 0.12 * y;
-    const skewY = y - 0.065 * x;
-    return {
-      focusX: originX + skewX * Math.cos(angle) - skewY * Math.sin(angle),
-      focusY: originY + skewX * Math.sin(angle) + skewY * Math.cos(angle),
-      arrival,
-      cameraZoom,
-    };
   }
 
   return { rebuild, draw, dispose: () => textures.clear() };

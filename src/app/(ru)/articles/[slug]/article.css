@@ -9,7 +9,6 @@ html:has(.reader)::-webkit-scrollbar { display: initial; }
 .reader summary { cursor: pointer; }
 .reader .report-meta { font-size: 13px; }
 .site-header.reader-nav { flex-wrap: nowrap; gap: clamp(24px, 3vw, 48px); min-height: var(--nav); }
-.reader-nav .wordmark { margin-right: 0; }
 .reader-nav .nav-link, .reader .footer a {
   display: inline-flex;
   align-items: center;
@@ -26,7 +25,7 @@ html:has(.reader)::-webkit-scrollbar { display: initial; }
   .reader-nav .nav-link { font-size: 13px; gap: 5px; }
   .reader .report-meta { font-size: 12px; }
 }
-.reader-nav .pdf { margin-left: auto; color: var(--light); }
+
 .reader { max-width: 1160px; padding-top: var(--nav); }
 .article-lead {
   display: grid;
@@ -287,7 +286,6 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 700px) {
   .site-header.reader-nav { gap: 24px; }
-  .reader-nav .pdf span { display: none; }
   .article-lead { padding-block: 36px; }
   .article-lead h1 {
     margin-block: 16px 20px;

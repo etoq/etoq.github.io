@@ -1,7 +1,6 @@
 export const config = {
   name: "eto",
   siteUrl: "https://etoq.github.io",
-  repositoryUrl: "https://github.com/etoq/etoq.github.io",
   basePath: (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, ""),
   colors: {
     background: "#030708",

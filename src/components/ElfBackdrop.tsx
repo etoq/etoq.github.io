@@ -15,7 +15,6 @@ type Camera = {
   cy: number;
   scale: number;
 };
-type FocusTransition = { from: number[]; to: number[]; startedAt: number };
 type HitTarget = { x: number; y: number; width: number; height: number; point: ScreenPoint };
 type RectangleGlow = { image: HTMLCanvasElement; width: number; height: number; padding: number };
 
@@ -24,23 +23,18 @@ const materialNames = ["analyze.py", "notes.md", "rule.yar"];
 const profileNames = ["linux", "reverse", "ctf"];
 const localizedNames = {
   ru: {
-    channels: ["GitHub", "Репозиторий"],
     articles: ["Статический анализ", "Динамический анализ"],
-    groups: ["Обо мне в схеме ELF", "Материалы образца", "Статьи о Rekoobe", "Символы контактов"],
+    groups: ["Обо мне в схеме ELF", "Материалы образца", "Статьи о Rekoobe"],
   },
   en: {
-    channels: ["GitHub", "Repository"],
     articles: ["Static analysis", "Dynamic analysis"],
-    groups: ["About me in the ELF scene", "Sample materials", "Rekoobe articles", "Contact symbols"],
+    groups: ["About me in the ELF scene", "Sample materials", "Rekoobe articles"],
   },
 };
 const stopRows = [2, 5];
-const decoderSteps = [0, 1, 2, 3, 4, 5, 2, 3, 4, 5, 2, 3, 4, 5, 6];
 const initialFrame: ElfFrame = {
   phase: 0,
-  time: 0,
-  pointerX: 0,
-  pointerY: 0,
+  quality: "full",
   reduced: false,
   selected: [0, 0, 0, 0],
 };
@@ -58,11 +52,6 @@ function mix(from: number, to: number, fraction: number) {
   return from + (to - from) * fraction;
 }
 
-function interpolate(values: readonly number[], phase: number) {
-  const index = Math.min(values.length - 2, Math.floor(phase));
-  return mix(values[index], values[index + 1], smooth(phase - index));
-}
-
 function instructionY(row: number) {
   return -1.66 + (111 + row * 35) / 400 * 3.32;
 }
@@ -78,7 +67,6 @@ function spaceRows(positions: number[], minimumGap: number) {
 
 export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSelect?: (scene: number, item: number) => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const interactionRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const onSelectRef = useRef(onSelect);
@@ -88,15 +76,20 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
 
   useEffect(() => {
     const host = hostRef.current;
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d", { alpha: false });
-    if (!host || !canvas || !context) return;
-    const drawing = context;
-    const surface = canvas;
+    const controls = interactionRef.current;
+    if (!host || !controls) return;
     const element = host;
-    const interactions = interactionRef.current;
+    const interactions = controls;
+    const layers = Array.from(host.querySelectorAll<HTMLCanvasElement>("canvas[data-elf-canvas]"));
+    const contexts = layers.map(layer => layer.getContext("2d", { alpha: false }));
+    if (layers.length !== 4 || contexts.some(context => !context)) return;
+    let drawing = contexts[0]!;
+    const targetsByStage: (HitTarget[] | undefined)[] = layers.map(() => undefined);
+    let current = initialFrame;
+    let idleId: number | null = null;
+    let controlsKey = "";
     const buttons = buttonRefs.current.filter((button): button is HTMLButtonElement => button !== null);
-    if (!interactions || buttons.length !== 3) return;
+    if (buttons.length !== 3) return;
     const textures: HTMLCanvasElement[] = [];
     const assemblyWorld = createAssemblyWorld();
     const styleCache = new WeakMap<HTMLElement, Map<string, string>>();
@@ -118,14 +111,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     let texturesReady = false;
     let recordTop = 0;
     let recordRight = 0;
-    let activeStage = 0;
-    let selection = [0, 0, 0, 0];
-    let flightStartedAt = -1;
-    let lineFlight = 1;
-    let projectFocus = [1, 0, 0];
-    let focusTransition: FocusTransition | null = null;
-    let hoveredItem = -1;
-    let focusedItem = -1;
+    let selection = initialFrame.selected;
 
     function createRectangleGlow(glowWidth: number, glowHeight: number, color: string, fill: string, stroke?: string): RectangleGlow {
       const padding = 64;
@@ -150,10 +136,6 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     // Rasterize large soft shadows once. Repainting their blur on every frame
     // makes Canvas rendering expensive even when the JavaScript work is small.
     const planeGlow = createRectangleGlow(720, 400, "#0abab529", "#061714f2");
-    const profileGlow = createRectangleGlow(210, 70, "#0abab5", "#0abab51a", "#b0ffec");
-    const materialGlow = createRectangleGlow(720, 400, "#0abab5", "#0abab508", "#9cf5e6a8");
-    const symbolGlow = createRectangleGlow(348, 62, "#0abab5", "#0abab526", "#9cf5e6a8");
-
     function createPointGlow(radius: number, ring = false) {
       const image = document.createElement("canvas");
       image.width = image.height = 80;
@@ -177,7 +159,6 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     const flightGlow = createPointGlow(2.5);
     const traceGlow = createPointGlow(3);
     const breakpointGlow = createPointGlow(5);
-    const ringGlow = createPointGlow(10, true);
 
     function drawPointGlow(x: number, y: number, glow: HTMLCanvasElement) {
       drawing.drawImage(glow, x - glow.width / 2, y - glow.height / 2);
@@ -261,28 +242,25 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       }
     }
 
-    function camera(world: ReturnType<typeof assemblyWorld.draw>): Camera {
+    function camera(stage: number): Camera {
       const mobile = width < 760;
-      copyTop = interpolate(copyTops, frame.phase);
-      copyRight = interpolate(copyRights, frame.phase);
-      const energy = frame.reduced ? 0 : (frame.energy ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
-      const velocity = frame.reduced ? 0 : (frame.velocity ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
+      copyTop = copyTops[stage];
+      copyRight = copyRights[stage];
       const regionTop = headerBottom + (mobile ? 14 : 24);
       const regionBottom = mobile ? copyTop - 18 : height - footerHeight - 40;
       const availableHeight = Math.max(80, regionBottom - regionTop);
-      const verticalExtent = interpolate([4.3, 6.2, 4.1, 4.1], frame.phase);
-      const horizontalScale = mobile ? width / 8.65 : width / interpolate([13, 13, 14, 15], frame.phase);
+      const verticalExtent = [4.3, 6.2, 4.1, 4.1][stage];
+      const horizontalScale = width / (mobile ? 8.65 : [13, 13, 14, 15][stage]);
       const scale = Math.min(horizontalScale, availableHeight / verticalExtent, mobile ? 52 : 104);
-      const preferredCenter = mobile ? Math.min(258, Math.max(205, height * 0.34)) : height * interpolate(sceneCenterY, frame.phase);
+      const preferredCenter = mobile ? clamp(height * 0.34, 205, 258) : height * sceneCenterY[stage];
       const halfExtent = scale * verticalExtent / 2;
-      const arrival = smooth((world.arrival - 0.1) / 0.9);
       return {
-        yaw: interpolate([-0.4, -0.63, 0.28, -0.22], frame.phase) + frame.pointerX * 0.085 + (1 - arrival) * 0.2 + velocity * 0.04,
-        pitch: interpolate([-0.29, -0.43, -0.15, -0.2], frame.phase) + frame.pointerY * 0.055 - (1 - arrival) * 0.12 + energy * 0.025,
-        separation: interpolate([0.33, 1.35, 0.25, 0.45], frame.phase) * (1 + energy * 0.12),
-        cx: mix(world.focusX, width * (mobile ? 0.5 : interpolate(sceneCenterX, frame.phase)), arrival),
-        cy: mix(world.focusY, clamp(preferredCenter, regionTop + halfExtent, regionBottom - halfExtent), arrival),
-        scale: scale * (0.14 + 0.86 * arrival) * (1 - energy * 0.07),
+        yaw: [-0.4, -0.63, 0.28, -0.22][stage],
+        pitch: [-0.29, -0.43, -0.15, -0.2][stage],
+        separation: [0.33, 1.35, 0.25, 0.45][stage],
+        cx: width * (mobile ? 0.5 : sceneCenterX[stage]),
+        cy: clamp(preferredCenter, regionTop + halfExtent, regionBottom - halfExtent),
+        scale,
       };
     }
 
@@ -339,10 +317,8 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     }
 
     function focusWeight(index: number) {
-      const profile = index === 2 ? 1 - smooth(frame.phase) : 0;
-      const material = index > 0 ? projectFocus[index - 1] * smooth(1 - Math.abs(frame.phase - 1)) : 0;
-      const execution = index === 1 ? smooth(1 - Math.abs(frame.phase - 2)) : 0;
-      return clamp(profile + material + execution);
+      const focus = [2, 1 + selection[1], 1, -1][frame.phase];
+      return Number(index === focus);
     }
 
     function planeZ(index: number, view: Camera) {
@@ -351,7 +327,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     }
 
     function planeOffset(index: number) {
-      return (index - 1.5) * 0.13 * smooth(1 - Math.abs(frame.phase - 1));
+      return frame.phase === 1 ? (index - 1.5) * 0.13 : 0;
     }
 
     function planeCorners(index: number, view: Camera): Point[] {
@@ -380,17 +356,6 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         y: compactTrace ? positions[index] : source.y,
         hitY: positions[index],
       }));
-    }
-
-    function symbolRows(view: Camera) {
-      const rows = [0, 1].map((index) => {
-        const y = -0.35 + index;
-        const left = project([-2.9, y, -0.8], view);
-        const right = project([3.35, y, -0.15], view);
-        return { left, right, x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
-      });
-      const positions = spaceRows(rows.map((row) => row.y), 46);
-      return rows.map((row, index) => ({ ...row, offsetY: positions[index] - row.y, centerY: positions[index] }));
     }
 
     function hitTargets(view: Camera, stage: number): HitTarget[] {
@@ -425,28 +390,23 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
           point: { x: point.x, y: point.y, z: 0 },
         }));
       }
-      return symbolRows(view).map((row) => ({
-        x: Math.min(row.left.x, row.right.x), y: row.centerY - 22,
-        width: Math.max(44, Math.abs(row.right.x - row.left.x)), height: 44,
-        point: { x: row.x, y: row.centerY, z: 0 },
-      }));
+      return [];
     }
 
-    function updateInteractions(view: Camera, objectVisibility: number) {
-      const names = localizedNames[localeRef.current];
-      const interactionNames = [profileNames, [".text", ".rodata", ".data"], names.articles, names.channels];
-      const stage = activeStage;
-      const available = objectVisibility > 0.6 && Math.abs(frame.phase - stage) < 0.14 && (frame.intro ?? 1) >= 0.995;
-      if (!available && interactions!.contains(document.activeElement)) {
-        (document.activeElement as HTMLElement).blur();
-        focusedItem = -1;
-      }
-      if (interactions!.hidden === available) interactions!.hidden = !available;
-      interactions!.dataset.elfScene = String(stage);
+    function syncControls() {
+      const stage = Math.round(current.phase);
+      const available = stage < 3 && Math.abs(current.phase - stage) < 0.1;
+      const key = available ? `${stage}:${selection[stage]}:${localeRef.current}` : "hidden";
+      if (key === controlsKey) return;
+      controlsKey = key;
+      interactions.hidden = !available;
       element.dataset.interactionStage = available ? String(stage) : "";
-      if (!available) { hoveredItem = -1; return; }
-      interactions!.setAttribute("aria-label", names.groups[stage]);
-      const targets = hitTargets(view, stage);
+      if (!available) return;
+      const targets = targetsByStage[stage]!;
+      const names = localizedNames[localeRef.current];
+      const interactionNames = [profileNames, [".text", ".rodata", ".data"], names.articles];
+      interactions.dataset.elfScene = String(stage);
+      interactions.setAttribute("aria-label", names.groups[stage]);
       buttons.forEach((button, index) => {
         const target = targets[index];
         if (button.hidden === Boolean(target)) button.hidden = !target;
@@ -462,51 +422,18 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         const label = button.querySelector<HTMLElement>(".elf-hit-label");
         if (label && label.textContent !== interactionNames[stage][index]) label.textContent = interactionNames[stage][index];
       });
-      if (stage === 1) {
-        drawing.save();
-        targets.forEach((target, index) => {
-          drawing.beginPath();
-          drawing.moveTo(target.point.x, target.point.y);
-          drawing.lineTo(target.x + target.width / 2, target.y + 4);
-          drawing.strokeStyle = index === selection[stage] ? "#73cbb47a" : "#40837450";
-          drawing.lineWidth = 0.75;
-          drawing.stroke();
-        });
-        drawing.restore();
-      }
-      const preview = focusedItem >= 0 ? focusedItem : hoveredItem;
-      if (preview < 0 || !targets[preview]) return;
+    }
+
+    function drawConnectors(targets: HitTarget[]) {
       drawing.save();
-      if (stage === 0) {
-        const corners = profileCorners(preview, view);
-        drawRectangleGlow(corners, view, profileGlow);
-        polygon(corners, view, "#0abab51a", "#b0ffec");
-      }
-      if (stage === 1) {
-        const corners = planeCorners(preview + 1, view);
-        drawRectangleGlow(corners, view, materialGlow);
-        polygon(corners, view, "#0abab508", "#9cf5e6a8");
-      }
-      if (stage === 2) {
-        const target = targets[preview];
-        drawPointGlow(target.point.x, target.point.y, ringGlow);
+      targets.forEach((target, index) => {
         drawing.beginPath();
-        drawing.arc(target.point.x, target.point.y, 10, 0, Math.PI * 2);
-        drawing.strokeStyle = "#b0ffec";
-        drawing.lineWidth = 1;
+        drawing.moveTo(target.point.x, target.point.y);
+        drawing.lineTo(target.x + target.width / 2, target.y + 4);
+        drawing.strokeStyle = index === selection[1] ? "#73cbb47a" : "#40837450";
+        drawing.lineWidth = 0.75;
         drawing.stroke();
-        drawing.fillStyle = "#b0ffec";
-        drawing.font = `400 11px ${mono}`;
-        const label = names.articles[preview];
-        drawing.fillText(label, clamp(target.point.x + 14, 16, width - drawing.measureText(label).width - 16), target.point.y - 12);
-      }
-      if (stage === 3) {
-        const y = -0.35 + preview;
-        drawing.translate(0, symbolRows(view)[preview].offsetY);
-        const corners: Point[] = [[-2.9, y - 0.26, -0.82], [0, y - 0.26, -0.82], [0, y + 0.26, -0.82], [-2.9, y + 0.26, -0.82]];
-        drawRectangleGlow(corners, view, symbolGlow);
-        polygon(corners, view, "#0abab526", "#9cf5e6a8");
-      }
+      });
       drawing.restore();
     }
 
@@ -531,7 +458,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         drawing.rect(0, 0, 720, 400);
         drawing.clip();
         drawing.drawImage(textures[plane.index], 0, 0);
-        if (plane.index === 2) {
+        if (plane.index === 2 && frame.phase === 0) {
           const index = selection[0];
           drawing.fillStyle = "#0abab526";
           drawing.fillRect(22 + index * 215, 181, 210, 70);
@@ -539,36 +466,12 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
           drawing.lineWidth = 2;
           drawing.strokeRect(22 + index * 215, 181, 210, 70);
         }
-        if (plane.index === 1) {
-          const traceOpacity = smooth(1 - Math.abs(frame.phase - 2));
+        if (plane.index === 1 && frame.phase === 2) {
           const row = stopRows[selection[2]];
-          drawing.save();
-          drawing.globalAlpha *= traceOpacity;
           drawing.fillStyle = "#0abab536";
           drawing.fillRect(18, 94 + row * 35, 684, 34);
           drawing.fillStyle = "#9cf5e6";
           drawing.fillRect(18, 94 + row * 35, 3, 34);
-          drawing.restore();
-          const cycle = frame.reduced || frame.phase >= 1.5 ? -1 : (frame.time % 8) / 0.38;
-          if (cycle >= 0 && cycle < decoderSteps.length) {
-            const activeRow = decoderSteps[Math.floor(cycle)];
-            drawing.fillStyle = "#0abab51e";
-            drawing.fillRect(20, 95 + activeRow * 35, 680, 32);
-            drawing.fillStyle = "#9cf5e6aa";
-            drawing.fillRect(20, 95 + activeRow * 35, 2, 32);
-          }
-        }
-        if (!frame.reduced && frame.phase < 1.5) {
-          const cycle = frame.time % 7;
-          if (cycle < 4.8) {
-            const beam = -100 + cycle / 4.8 * 920;
-            const glare = drawing.createLinearGradient(beam - 95, 0, beam + 12, 0);
-            glare.addColorStop(0, "#0abab500");
-            glare.addColorStop(0.88, "#9cf5e648");
-            glare.addColorStop(1, "#9cf5e600");
-            drawing.fillStyle = glare;
-            drawing.fillRect(beam - 95, 0, 107, 400);
-          }
         }
         drawing.restore();
       }
@@ -600,7 +503,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     }
 
     function drawExtraction(view: Camera, opacity: number) {
-      const top = recordTop - scrollY;
+      const top = recordTop;
       if (top < headerBottom || top > height - footerHeight) return;
       drawing.save();
       drawing.globalAlpha *= opacity;
@@ -615,10 +518,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       drawing.strokeStyle = "#65bfa155";
       drawing.lineWidth = 1;
       drawing.stroke();
-      const t = lineFlight;
-      const u = 1 - t;
-      const x = u * u * u * source.x + 3 * u * u * t * controlA.x + 3 * u * t * t * controlB.x + t * t * t * end.x;
-      const y = u * u * u * source.y + 3 * u * u * t * controlA.y + 3 * u * t * t * controlB.y + t * t * t * end.y;
+      const { x, y } = end;
       drawPointGlow(x, y, flightGlow);
       drawing.beginPath();
       drawing.arc(x, y, 2.5, 0, Math.PI * 2);
@@ -626,7 +526,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       drawing.fill();
       drawing.fillStyle = "#a1eedc";
       drawing.font = `400 11px ${mono}`;
-      const word = t < 0.5 ? ["6c 69 6e 75 78", "72 65 76", "63 74 66"][selected] : profileNames[selected];
+      const word = profileNames[selected];
       drawing.fillText(word, clamp(x + 8, 18, width - drawing.measureText(word).width - 18), y + 4);
       drawing.restore();
     }
@@ -661,10 +561,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         drawing.stroke();
       });
       const selectedRow = stopRows[selected];
-      const marker = markers[selected];
-      const railPoint = project([rail, mix(instructionY(0), instructionY(selectedRow), Math.min(1, lineFlight / 0.8)), z], view);
-      const markerFlight = smooth((lineFlight - 0.8) / 0.2);
-      const point = { x: mix(railPoint.x, marker.x, markerFlight), y: mix(railPoint.y, marker.y, markerFlight) };
+      const point = markers[selected];
       drawing.beginPath();
       drawing.arc(point.x, point.y, 3, 0, Math.PI * 2);
       drawing.fillStyle = "#d7fff2";
@@ -677,82 +574,51 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       drawing.restore();
     }
 
-    function drawSymbols(view: Camera, opacity: number) {
-      const channelNames = localizedNames[localeRef.current].channels;
+    function drawSymbols(view: Camera) {
       drawing.save();
-      drawing.globalAlpha *= opacity;
-      const selected = selection[3];
-      const symbolZ = -0.8;
-      polygon([[-3, -1.6, symbolZ], [0.1, -1.6, symbolZ], [0.1, 1.8, symbolZ], [-3, 1.8, symbolZ]], view, "#061714f5", "#387d6e");
-      polygon([[0.8, -1.6, -0.15], [3.35, -1.6, -0.15], [3.35, 1.8, -0.15], [0.8, 1.8, -0.15]], view, "#061714f5", "#387d6e");
-      drawing.fillStyle = "#9cf5e6";
+      const z = -0.8;
+      polygon([[-3, -1.32, z], [0.1, -1.32, z], [0.1, 1.3, z], [-3, 1.3, z]], view, "#061714f5", "#387d6e");
+      polygon([[0.8, -1.32, -0.15], [3.35, -1.32, -0.15], [3.35, 1.3, -0.15], [0.8, 1.3, -0.15]], view, "#061714f5", "#387d6e");
+      polygon([[-2.9, -0.12, z], [0, -0.12, z], [0, 0.44, z], [-2.9, 0.44, z]], view, "#0abab52a");
+      path([[-0.05, 0.16, z], [0.8, 0.16, -0.15], [1.05, 0.16, -0.15]], view, "#9cf5e6");
       drawing.font = `400 ${width < 760 ? 11 : 14}px ${mono}`;
-      const origin = project([-2.78, -1.2, symbolZ], view);
-      const got = project([1, -1.2, -0.15], view);
+      drawing.fillStyle = "#9cf5e6";
+      const origin = project([-2.78, -0.88, z], view);
+      const got = project([1, -0.88, -0.15], view);
       drawing.fillText(".dynsym", origin.x, origin.y);
       drawing.fillText(".got", got.x, got.y);
-      const rows = symbolRows(view);
-      for (let index = 0; index < rows.length; index++) {
-        drawing.save();
-        drawing.translate(0, rows[index].offsetY);
-        const y = -0.35 + index;
-        const active = index === selected;
-        const line: Point[] = [[-0.05, y, symbolZ], [0.8, y, -0.15], [1.05, y, -0.15]];
-        if (active) {
-          polygon([[-2.9, y - 0.26, symbolZ - 0.02], [0, y - 0.26, symbolZ - 0.02], [0, y + 0.26, symbolZ - 0.02], [-2.9, y + 0.26, symbolZ - 0.02]], view, "#0abab52a");
-        }
-        path(line, view, active ? "#9cf5e6" : "#376f60");
-        const symbol = project([-2.75, y, symbolZ], view);
-        const binding = project([1.05, y, -0.15], view);
-        drawing.fillStyle = active ? "#d0fff1" : "#7aaf9d";
-        drawing.fillText(["github", "repo"][index], symbol.x, symbol.y + 4);
-        const state = project([-1.05, y, symbolZ], view);
-        drawing.fillStyle = "#639f8c";
-        drawing.font = `400 11px ${mono}`;
-        drawing.fillText("UND", state.x, state.y + 4);
-        drawing.font = `400 ${width < 760 ? 11 : 13}px ${mono}`;
-        drawing.fillStyle = active ? "#b8fae9" : "#649f8b";
-        const label = active ? channelNames[index] : "0x00000000";
-        drawing.fillText(label, Math.min(binding.x, width - drawing.measureText(label).width - 18), binding.y + 4);
-        if (active) {
-          const t = smooth(lineFlight);
-          const end = project([mix(line[0][0], line[2][0], t), y, mix(symbolZ, -0.15, t)], view);
-          drawing.beginPath();
-          drawing.arc(end.x, end.y, 2.5, 0, Math.PI * 2);
-          drawing.fillStyle = "#d2fff1";
-          drawPointGlow(end.x, end.y, flightGlow);
-          drawing.fill();
-        }
-        drawing.restore();
-      }
+      const symbol = project([-2.75, 0.16, z], view);
+      const binding = project([1.05, 0.16, -0.15], view);
+      drawing.fillStyle = "#d0fff1";
+      drawing.fillText("GitHub", symbol.x, symbol.y + 4);
+      drawing.fillText("@etoq", binding.x + 7, binding.y + 4);
+      drawPointGlow(binding.x, binding.y, flightGlow);
+      drawing.beginPath();
+      drawing.arc(binding.x, binding.y, 2.5, 0, Math.PI * 2);
+      drawing.fill();
       drawing.restore();
     }
 
-    function draw() {
-      if (disposed || document.hidden || resizeFrame !== null || !width || textures.length < 4) return;
+    // Paint each pose once. Moving the pointer and scrolling only move the resulting layers.
+    function paint(stage: number) {
+      drawing = contexts[stage]!;
+      frame = { ...current, phase: stage };
       drawing.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       drawing.fillStyle = "#020708";
       drawing.fillRect(0, 0, width, height);
-      const world = assemblyWorld.draw(drawing, width, height, frame);
-      const view = camera(world);
-      const objectVisibility = smooth((world.arrival - 0.28) / 0.72);
-      const energy = frame.reduced ? 0 : (frame.energy ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
+      assemblyWorld.draw(drawing, width, height, frame);
+      const view = camera(stage);
       const glow = drawing.createRadialGradient(view.cx, view.cy, 0, view.cx, view.cy, width * 0.58);
-      glow.addColorStop(0, `rgba(10, 186, 181, ${0.078 + energy * 0.16})`);
+      glow.addColorStop(0, "#0abab514");
       glow.addColorStop(1, "#0abab500");
       drawing.fillStyle = glow;
       drawing.fillRect(0, 0, width, height);
-      const traceOpacity = smooth(1 - Math.abs(frame.phase - 2));
-      const symbolOpacity = smooth(1 - Math.abs(frame.phase - 3));
-      drawing.save();
-      drawing.globalAlpha = objectVisibility;
-      if (objectVisibility > 0) drawPlanes(view, 1 - symbolOpacity * 0.82);
-      if (objectVisibility > 0 && frame.phase > 0 && frame.phase < 2) drawMaterialLabel(view, smooth(1 - Math.abs(frame.phase - 1)));
-      if (objectVisibility > 0 && traceOpacity > 0) drawTrace(view, traceOpacity);
-      if (objectVisibility > 0 && symbolOpacity > 0) drawSymbols(view, symbolOpacity);
-      drawing.restore();
+      drawPlanes(view, stage === 3 ? 0.18 : 1);
+      if (stage === 1) drawMaterialLabel(view, 1);
+      if (stage === 2) drawTrace(view, 1);
+      if (stage === 3) drawSymbols(view);
       if (width >= 760) {
-        const rightCopy = smooth(frame.phase - 2);
+        const rightCopy = Number(stage === 3);
         const shade = drawing.createLinearGradient(0, 0, width, 0);
         shade.addColorStop(0, `rgba(2, 7, 8, ${0.92 * (1 - rightCopy)})`);
         shade.addColorStop(0.34, `rgba(2, 7, 8, ${0.69 * (1 - rightCopy)})`);
@@ -769,34 +635,57 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         drawing.fillStyle = shade;
         drawing.fillRect(0, copyTop - 45, width, height - copyTop + 45);
       }
-      if (width >= 760 && frame.phase < 0.75 && objectVisibility > 0) drawExtraction(view, (1 - smooth((frame.phase - 0.35) / 0.4)) * objectVisibility);
-      updateInteractions(view, objectVisibility);
+      if (width >= 760 && stage === 0) drawExtraction(view, 1);
+      const targets = hitTargets(view, stage);
+      if (stage === 1) drawConnectors(targets);
+      targetsByStage[stage] = targets;
+    }
+
+    function ready() {
+      return !disposed && !document.hidden && resizeFrame === null && width > 0 && height > 0 && texturesReady;
+    }
+
+    // Prepare the next view at idle, one at a time. Avoid holding unnecessary layers on Lite.
+    function primeNext() {
+      if (!ready() || idleId !== null || !window.requestIdleCallback || current.quality === "lite" || current.reduced) return;
+      const stage = Math.round(current.phase);
+      const next = [stage + 1, stage - 1, 0, 1, 2, 3].find(i => i >= 0 && i < layers.length && !targetsByStage[i]);
+      if (next === undefined) return;
+      idleId = window.requestIdleCallback(() => {
+        idleId = null;
+        if (!ready() || current.quality === "lite" || current.reduced) return;
+        if (!targetsByStage[next]) paint(next);
+        primeNext();
+      });
+    }
+
+    function present() {
+      if (!ready()) return;
+      layers.forEach((canvas, stage) => {
+        const offset = stage - current.phase;
+        const t = smooth((Math.abs(offset) - 0.1) / 0.8);
+        const opacity = 1 - t;
+        if (opacity && !targetsByStage[stage]) paint(stage);
+        setStyle(canvas, "opacity", opacity.toFixed(3));
+        if (opacity) {
+          const shift = Math.sign(offset) * t;
+          setStyle(canvas, "transform", shift ? `translate3d(0, ${(shift * 5).toFixed(2)}%, 0)` : "none");
+        }
+      });
+      syncControls();
+      primeNext();
     }
 
     function updateFrame(event: Event) {
       const next = (event as CustomEvent<ElfFrame>).detail;
-      const qualityChanged = (next.quality ?? "full") !== (frame.quality ?? "full");
-      const nextStage = Math.round(clamp(next.phase, 0, 3));
-      const nextSelection = [0, 1, 2, 3].map((index) => clamp(Math.round(next.selected[index] ?? 0), 0, index < 2 ? 2 : 1));
-      const changed = nextSelection.some((value, index) => value !== selection[index]);
-      if (nextStage !== activeStage) { hoveredItem = focusedItem = flightStartedAt = -1; }
-      if (changed) flightStartedAt = next.time;
-      if (nextSelection[1] !== selection[1]) {
-        const target = [0, 1, 2].map((index) => Number(index === nextSelection[1]));
-        focusTransition = { from: [...projectFocus], to: target, startedAt: next.time };
-      }
-      selection = nextSelection;
-      activeStage = nextStage;
-      frame = { ...next, phase: clamp(next.phase, 0, 3) };
-      lineFlight = next.reduced || flightStartedAt < 0 ? 1 : clamp((next.time - flightStartedAt) / 0.9);
-      if (focusTransition) {
-        const transition = focusTransition;
-        const fraction = next.reduced ? 1 : smooth((next.time - transition.startedAt) / 0.65);
-        projectFocus = transition.from.map((value, index) => mix(value, transition.to[index], fraction));
-        if (fraction === 1) focusTransition = null;
-      }
-      if (qualityChanged) resize();
-      else draw();
+      const qualityChanged = next.quality !== current.quality;
+      next.selected.forEach((value, stage) => {
+        if (selection[stage] !== value) targetsByStage[stage] = undefined;
+      });
+      current = next;
+      selection = next.selected;
+      if (qualityChanged) scheduleResize();
+      else present();
     }
 
     function resize() {
@@ -807,7 +696,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       height = bounds.height;
       if (!width || !height) return;
       // Preserve the projection, but allocate pixels only for the visible strip above the text.
-      const canvasHeight = surface.getBoundingClientRect().height;
+      const canvasHeight = layers[0].clientHeight;
       headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 96;
       footerHeight = document.querySelector(".site-footer")?.getBoundingClientRect().height ?? 65;
       // Keep the marker layout stable while scroll and pointer motion change the camera.
@@ -825,21 +714,25 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       recordRight = record?.right ?? 0;
 
       // A resize changes projection. Only a new pixel scale or typeface needs fresh textures.
-      const ratio = Math.min(devicePixelRatio || 1, frame.quality === "lite" ? 1 : 1.5,
-        Math.sqrt(2_500_000 / (width * canvasHeight)));
+      const ratio = Math.min(devicePixelRatio || 1, current.quality === "lite" ? 1 : 1.5,
+        Math.sqrt(1_750_000 / (width * canvasHeight)));
       const family = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
       const rebuild = !texturesReady || Math.abs(pixelRatio - ratio) > 0.05 || mono !== family;
       pixelRatio = ratio;
       const w = Math.round(width * ratio), h = Math.round(canvasHeight * ratio);
-      if (surface.width !== w) surface.width = w;
-      if (surface.height !== h) surface.height = h;
+      layers.forEach(surface => {
+        if (surface.width !== w) surface.width = w;
+        if (surface.height !== h) surface.height = h;
+      });
+      targetsByStage.fill(undefined);
+      controlsKey = "";
       if (rebuild) {
         mono = family;
         assemblyWorld.rebuild(mono, pixelRatio);
         createTextures();
         texturesReady = true;
       }
-      draw();
+      present();
       element.dataset.ready = "true";
     }
 
@@ -852,17 +745,6 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     document.querySelectorAll(".scene-copy-window, .site-header").forEach((node) => observer.observe(node));
     addEventListener(ELF_FRAME_EVENT, updateFrame);
     document.addEventListener("visibilitychange", scheduleResize);
-    const buttonListeners = buttons.map((button, index) => {
-      const enter = () => { hoveredItem = index; draw(); };
-      const leave = () => { hoveredItem = -1; draw(); };
-      const focus = () => { focusedItem = index; draw(); };
-      const blur = () => { focusedItem = -1; draw(); };
-      button.addEventListener("pointerenter", enter);
-      button.addEventListener("pointerleave", leave);
-      button.addEventListener("focus", focus);
-      button.addEventListener("blur", blur);
-      return { button, enter, leave, focus, blur };
-    });
     scheduleResize();
     if (document.fonts.status !== "loaded") {
       document.fonts.ready.then(() => { texturesReady = false; scheduleResize(); });
@@ -872,12 +754,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       observer.disconnect();
       removeEventListener(ELF_FRAME_EVENT, updateFrame);
       document.removeEventListener("visibilitychange", scheduleResize);
-      buttonListeners.forEach(({ button, enter, leave, focus, blur }) => {
-        button.removeEventListener("pointerenter", enter);
-        button.removeEventListener("pointerleave", leave);
-        button.removeEventListener("focus", focus);
-        button.removeEventListener("blur", blur);
-      });
+      if (idleId !== null) window.cancelIdleCallback(idleId);
       if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
       assemblyWorld.dispose();
       textures.length = 0;
@@ -886,28 +763,30 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
 
   return (
     <div className="elf-backdrop" ref={hostRef}>
-      <canvas ref={canvasRef} data-elf-canvas aria-hidden="true" />
       <pre className="elf-fallback" aria-hidden="true">{"7f 45 4c 46\n.text\n.rodata\n.data"}</pre>
-      <div className="elf-interactions" ref={interactionRef} role="group" aria-label="ELF" hidden>
-        {profileNames.map((name, index) => (
-          <button
-            className="elf-hit-target"
-            type="button"
-            data-elf-item={index}
-            key={index}
-            ref={(button) => { buttonRefs.current[index] = button; }}
-            aria-label={name}
-            aria-pressed={index === 0}
-            onClick={() => {
-              const rawStage = hostRef.current?.dataset.interactionStage;
-              if (!rawStage) return;
-              const stage = Number(rawStage);
-              if (Number.isInteger(stage) && stage >= 0 && stage < 4) onSelectRef.current?.(stage, index);
-            }}
-          >
-            <span className="elf-hit-label">{name}</span>
-          </button>
-        ))}
+      <div className="elf-motion">
+        {sceneCenterX.map((_, stage) => <canvas key={stage} data-elf-canvas aria-hidden="true" />)}
+        <div className="elf-interactions" ref={interactionRef} role="group" aria-label="ELF" hidden>
+          {profileNames.map((name, index) => (
+            <button
+              className="elf-hit-target"
+              type="button"
+              data-elf-item={index}
+              key={index}
+              ref={(button) => { buttonRefs.current[index] = button; }}
+              aria-label={name}
+              aria-pressed={index === 0}
+              onClick={() => {
+                const rawStage = hostRef.current?.dataset.interactionStage;
+                if (!rawStage) return;
+                const stage = Number(rawStage);
+                if (Number.isInteger(stage) && stage >= 0 && stage < 3) onSelectRef.current?.(stage, index);
+              }}
+            >
+              <span className="elf-hit-label">{name}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

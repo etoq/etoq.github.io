@@ -7,7 +7,6 @@ const paths = {
   left: "M21 12H4m7-7-7 7 7 7",
   external: "M5 19 19 5M6 5h13v13",
   time: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
-  download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
   contents: "M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2",
   copy: "M9 9h11v12H9zM15 5V3H4v12h1",
   check: "m4 12 5 5L20 6",

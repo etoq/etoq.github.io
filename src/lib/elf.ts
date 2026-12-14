@@ -5,15 +5,9 @@ export const sceneCenterY = [0.48, 0.44, 0.58, 0.46] as const;
 
 export type ElfFrame = {
   phase: number;
-  time: number;
-  pointerX: number;
-  pointerY: number;
-  reduced: boolean;
   selected: readonly number[];
-  quality?: GraphicsQuality;
-  velocity?: number;
-  energy?: number;
-  intro?: number;
+  quality: GraphicsQuality;
+  reduced: boolean;
 };
 
 export const ELF_FRAME_EVENT = "eto:elf-frame";

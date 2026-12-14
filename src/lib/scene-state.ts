@@ -25,9 +25,9 @@ export function readSceneState(url: URL): SceneState {
   const progress = /^\d(?:\.\d{1,6})?$/.test(position) && Number(position) <= 4
     ? Number(position) : section;
   const selected = /^[0-2]{4}$/.test(selection) ? [...selection].map(Number) : [0, 0, 0, 0];
-  // Old links may refer to a third entry in the former achievements and contact tabs.
+  // Keep old four-digit URLs readable. Contacts now have a single destination.
   selected[2] = Math.min(1, selected[2]);
-  selected[3] = Math.min(1, selected[3]);
+  selected[3] = 0;
   return {
     locale: url.pathname.replace(/\/$/, "") === localPath("/en") ? "en" : "ru",
     selected,

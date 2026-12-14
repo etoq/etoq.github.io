@@ -15,6 +15,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     const scenes = Array.from(root.querySelectorAll<HTMLElement>(".story-scene"));
     const nav = Array.from(root.querySelectorAll<HTMLAnchorElement>("[data-section-link]"));
     const language = root.querySelector<HTMLAnchorElement>("[data-language-link]");
+    const layer = root.querySelector<HTMLElement>(".elf-motion");
     const bar = root.querySelector<HTMLElement>(".reading-progress");
     const footer = root.querySelector<HTMLElement>("[data-sample-location]");
     const panel = root.querySelector<HTMLDetailsElement>(".focus-console");
@@ -27,12 +28,9 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     let limit = 0;
     let active = -1;
     let frameId = 0;
-    let lastFrame = 0;
-    let elapsed = 0;
-    let animateUntil = 0;
-    let lastDraw = -Infinity;
     let previousPhase = -1;
-    let x = 0, y = 0, targetX = 0, targetY = 0;
+    let pointerX = 0, pointerY = 0;
+    let pointerChanged = false;
     let pendingUrl = 0;
     let navigating = false;
     let previousUrl = "";
@@ -106,19 +104,22 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     }
 
     function invalidate() {
-      lastDraw = -Infinity;
+      previousPhase = -1;
+      pointerChanged = true;
       requestFrame();
     }
 
-    function update(now: number) {
+    function update() {
       frameId = 0;
       const camera = cameraPhase(position());
       const stage = Math.round(camera);
       const lite = root.dataset.graphics === "lite";
       const still = reduced.matches;
-      const delta = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 1 / 60;
-      lastFrame = now;
-      elapsed += delta;
+      if (pointerChanged && layer) {
+        pointerChanged = false;
+        layer.style.transform = lite || still || (!pointerX && !pointerY) ? ""
+          : `translate3d(${(pointerX * 9).toFixed(1)}px, ${(pointerY * 6).toFixed(1)}px, 0)`;
+      }
       if (stage !== active) {
         active = stage;
         root.dataset.activeSection = scenes[stage].id;
@@ -127,38 +128,15 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
           else link.removeAttribute("aria-current");
         });
         if (footer) footer.textContent = locations[stage];
-        lastDraw = -Infinity;
       }
-
-      if (still || lite) targetX = targetY = x = y = 0;
-      const damping = 1 - Math.exp(-delta * 17);
-      x += (targetX - x) * damping;
-      y += (targetY - y) * damping;
-      const moving = Math.abs(x - targetX) + Math.abs(y - targetY) > 0.003;
-      if (!moving) { x = targetX; y = targetY; }
-      const phase = still ? stage : camera;
-      const animating = !still && (moving || now < animateUntil);
-      const changed = phase !== previousPhase;
-      // Cap the costly canvas pass, never the browser's scroll or the final resting frame.
-      if (still && !changed && lastDraw !== -Infinity) {
-        lastFrame = 0;
-        return;
-      }
-      if (now - lastDraw >= (lite ? 46 : 30) || still) {
-        const velocity = previousPhase < 0 || !changed || still ? 0
-          : clamp((phase - previousPhase) * 280 / Math.max(16, now - lastDraw), -1, 1);
-        const detail: ElfFrame = {
-          phase, time: elapsed, pointerX: x, pointerY: y, reduced: still,
-          selected: scenes.map(scene => Number(scene.dataset.selected) || 0),
-          quality: lite ? "lite" : "full", velocity, energy: Math.abs(velocity),
-        };
-        dispatchEvent(new CustomEvent<ElfFrame>(ELF_FRAME_EVENT, { detail }));
-        lastDraw = now;
-        previousPhase = phase;
-        if (velocity) requestFrame();
-      } else requestFrame();
-      if (animating) requestFrame();
-      if (!frameId) lastFrame = 0;
+      const phase = still || lite ? stage : camera;
+      if (phase === previousPhase) return;
+      previousPhase = phase;
+      const detail: ElfFrame = {
+        phase, reduced: still, quality: lite ? "lite" : "full",
+        selected: scenes.map(scene => Number(scene.dataset.selected) || 0),
+      };
+      dispatchEvent(new CustomEvent<ElfFrame>(ELF_FRAME_EVENT, { detail }));
     }
 
     function onScroll() {
@@ -226,15 +204,16 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     }, { signal });
     window.addEventListener("pointermove", event => {
       if (!fine.matches || reduced.matches || root.dataset.graphics === "lite" || event.pointerType === "touch") return;
-      targetX = clamp(event.clientX / innerWidth * 2 - 1, -1, 1);
-      targetY = clamp(event.clientY / innerHeight * 2 - 1, -1, 1);
+      pointerChanged = true;
+      pointerX = clamp(event.clientX / innerWidth * 2 - 1, -1, 1);
+      pointerY = clamp(event.clientY / innerHeight * 2 - 1, -1, 1);
       requestFrame();
     }, { signal, passive: true });
-    document.addEventListener("pointerleave", () => { targetX = targetY = 0; requestFrame(); }, { signal });
+    document.addEventListener("pointerleave", () => { pointerX = pointerY = 0; pointerChanged = true; requestFrame(); }, { signal });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         cancelAnimationFrame(frameId);
-        frameId = lastFrame = 0;
+        frameId = 0;
       } else measure();
     }, { signal });
     window.addEventListener("scroll", onScroll, { signal, passive: true });
@@ -245,8 +224,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     reduced.addEventListener("change", invalidate, { signal });
     const resize = new ResizeObserver(measure);
     scenes.forEach(scene => resize.observe(scene));
-    const changes = new MutationObserver(records => {
-      if (records.some(record => record.attributeName === "data-selected")) animateUntil = performance.now() + 930;
+    const changes = new MutationObserver(() => {
       invalidate();
       scheduleUrl();
     });

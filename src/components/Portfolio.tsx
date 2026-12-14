@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { useCallback, useEffect, useState } from "react";
 import { articlePath, content, elfContent, profileUrl, reports, type Locale } from "@/lib/content";
-import { absoluteUrl, config, localPath } from "@/lib/config";
+import { absoluteUrl, localPath } from "@/lib/config";
 import type { GraphicsQuality } from "@/lib/elf";
 import { SECTION_IDS, type SceneState } from "@/lib/scene-state";
 import ElfBackdrop from "./ElfBackdrop";
@@ -24,11 +24,6 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
   const [selected, setSelected] = useState([0, 0, 0, 0]);
   const [graphics, setGraphics] = useState<GraphicsQuality>("full");
   const journal = sceneCopy.journal[selected[0]];
-  const contacts = [
-    { label: "GitHub", value: "@etoq", url: profileUrl },
-    { label: locale === "ru" ? "Репозиторий сайта" : "Website source", value: "etoq.github.io", url: config.repositoryUrl },
-  ];
-
   const selectItem = useCallback((scene: number, item: number) => {
     setSelected((previous) => previous[scene] === item
       ? previous
@@ -136,13 +131,9 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                       <p className="elf-operation">{sceneCopy.operations[scene]}</p>
                       <h2 className="scene-title" id="contact-title">{copy.contact}</h2>
                       <div className="contact-links">
-                        {contacts.map((contact, index) => (
-                          <a key={contact.url} className="btn btn--secondary" href={contact.url} data-current={selected[scene] === index}
-                            onFocus={() => selectItem(scene, index)}
-                            onPointerEnter={event => { if (event.pointerType === "mouse") selectItem(scene, index); }}>
-                            <span>{contact.label}</span><span>{contact.value}</span><Icon name="external" size={17} />
-                          </a>
-                        ))}
+                        <a className="btn btn--secondary" href={profileUrl}>
+                          <span>GitHub</span><span>@etoq</span><Icon name="external" size={17} />
+                        </a>
                       </div>
                     </>
                   )}

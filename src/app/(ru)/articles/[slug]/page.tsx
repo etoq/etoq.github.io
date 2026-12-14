@@ -41,9 +41,6 @@ export default async function ReportPage(props: Props) {
         <a className="skip-link" href="#top">Перейти к статье</a>
         <a className="wordmark" href={localPath("/#about")}>eto</a>
         <a className="nav-link" href={localPath("/#articles")}><Icon name="left" size={18} />Все статьи</a>
-        <a className="nav-link pdf" download href={localPath(`/rekoobe/${report.slug}.pdf`)} aria-label="Скачать PDF">
-          <Icon name="download" size={18} /><span>Скачать</span> PDF
-        </a>
       </header>
       <main className="reader" id="top">
         <article>

@@ -2,8 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { content, type Locale } from "@/lib/content";
-import { config } from "@/lib/config";
-import { Icon } from "./SiteLinks";
 import { elfInstructions } from "@/lib/elf";
 
 const materials = [
@@ -156,9 +154,6 @@ export default function ProjectConsole({
             ))}</code>
           </pre>
         </div>
-        <a className="project-source" href={config.repositoryUrl + "/blob/main/src/components/ElfBackdrop.tsx"}>
-          {locale === "ru" ? "Код визуализации ELF" : "ELF visualization source"}<Icon name="external" size={15} />
-        </a>
       </div>
     </article>
   );
