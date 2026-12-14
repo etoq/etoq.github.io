@@ -1,0 +1,27 @@
+<svg viewBox="0 0 384 224" width="384" height="224" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <pattern id="grid" width="12" height="12" patternUnits="userSpaceOnUse">
+      <path d="M.8 0v1.6" stroke="#88ede3" opacity=".34" stroke-width="1.5"/>
+    </pattern>
+    <linearGradient id="pulse">
+      <stop stop-color="#209691" stop-opacity=".1"/><stop offset=".25" stop-color="#32cebf"/>
+      <stop offset=".56" stop-color="#eafff8"/><stop offset=".72" stop-color="#57e1d0"/>
+      <stop offset="1" stop-color="#209691" stop-opacity=".1"/>
+    </linearGradient>
+    <path id="signal" d="M0 0H44l9-10 10 29 9-24 5 5h14l4-15 7 28 8-61 7 75 4-28 4 1h20l6-9 4 4 9-32 6 50 9-88 8 138 8-93 5 31 6-7 11 22 10-49 10 92 8-82 6 23h21l7-21 8 33 8-17 4 5h25l9-9 7 15 7-6h50" stroke="url(#pulse)" stroke-linejoin="round"/>
+    <g id="burst">
+      <use href="#signal" transform="translate(0 22) scale(1 .8)" opacity=".15"/>
+      <use href="#signal" transform="translate(0 17) scale(1 .88)" opacity=".25"/>
+      <use href="#signal" transform="translate(0 12) scale(1 .9)" opacity=".45"/>
+      <use href="#signal" transform="translate(0 6) scale(1 .96)" opacity=".65"/>
+    </g>
+  </defs>
+  <rect width="384" height="224" fill="#06171a"/>
+  <rect width="384" height="224" fill="url(#grid)"/>
+  <path d="M108 0v224M180 0v224M276 0v224M0 110h384" stroke="#8bdccc" opacity=".15"/>
+  <g transform="translate(0 110)">
+    <use href="#burst"/><use href="#burst" transform="translate(0 -29)" opacity=".55"/>
+    <use href="#signal" stroke-width="1.8"/>
+    <g stroke="#c3ffef"><path d="M44 -69h8m-4-4v8m268 131h8m-4-4v8"/><circle cx="179" cy="-76" r="3" fill="#a0ffeb"/></g>
+  </g>
+</svg>

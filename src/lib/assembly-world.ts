@@ -231,6 +231,9 @@ export function createAssemblyWorld() {
     context.strokeStyle = "#4e99824d";
     context.stroke(crosses);
     context.font = `400 10px ${fontFamily}`;
+    // Cull the long address rails in device space before rasterizing their labels.
+    const { a, b, c, d, e, f } = context.getTransform();
+    const margin = 96 * pixelRatio;
     for (let rail = -1; rail < 5; rail++) {
       const x = rail * 950 - 550;
       context.strokeStyle = "#4a9b802c";
@@ -240,6 +243,8 @@ export function createAssemblyWorld() {
       context.stroke();
       for (let row = 0; row < 32; row++) {
         const y = row * 120 - 1300;
+        const px = a * x + c * y + e, py = b * x + d * y + f;
+        if (px < -margin || py < -margin || px > context.canvas.width + margin || py > context.canvas.height + margin) continue;
         context.fillStyle = row % 4 === 0 ? "#53a38b73" : "#3f786a45";
         context.fillText((0x401000 + row * 0x20 + (rail + 1) * 0x1000).toString(16).padStart(8, "0"), x + 12, y);
         context.fillRect(x - 4, y - 4, 8, 1);

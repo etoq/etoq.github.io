@@ -24,17 +24,17 @@ const materialNames = ["analyze.py", "notes.md", "rule.yar"];
 const profileNames = ["linux", "reverse", "ctf"];
 const localizedNames = {
   ru: {
-    channels: ["GitHub", "Почта", "Telegram"],
-    achievements: ["CTF", "Исследование", "Публикация"],
-    groups: ["Обо мне в схеме ELF", "Материалы образца", "Точки останова достижений", "Символы контактов"],
+    channels: ["GitHub", "Репозиторий"],
+    articles: ["Статический анализ", "Динамический анализ"],
+    groups: ["Обо мне в схеме ELF", "Материалы образца", "Статьи о Rekoobe", "Символы контактов"],
   },
   en: {
-    channels: ["GitHub", "Email", "Telegram"],
-    achievements: ["CTF", "Research", "Publication"],
-    groups: ["About me in the ELF scene", "Sample materials", "Achievement breakpoints", "Contact symbols"],
+    channels: ["GitHub", "Repository"],
+    articles: ["Static analysis", "Dynamic analysis"],
+    groups: ["About me in the ELF scene", "Sample materials", "Rekoobe articles", "Contact symbols"],
   },
 };
-const stopRows = [2, 5, 6];
+const stopRows = [2, 5];
 const decoderSteps = [0, 1, 2, 3, 4, 5, 2, 3, 4, 5, 2, 3, 4, 5, 6];
 const initialFrame: ElfFrame = {
   phase: 0,
@@ -115,6 +115,9 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     let mono = "monospace";
     let disposed = false;
     let resizeFrame: number | null = null;
+    let texturesReady = false;
+    let recordTop = 0;
+    let recordRight = 0;
     let activeStage = 0;
     let selection = [0, 0, 0, 0];
     let flightStartedAt = -1;
@@ -380,8 +383,8 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     }
 
     function symbolRows(view: Camera) {
-      const rows = [0, 1, 2].map((index) => {
-        const y = -0.45 + index * 0.8;
+      const rows = [0, 1].map((index) => {
+        const y = -0.35 + index;
         const left = project([-2.9, y, -0.8], view);
         const right = project([3.35, y, -0.15], view);
         return { left, right, x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
@@ -431,15 +434,14 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
 
     function updateInteractions(view: Camera, objectVisibility: number) {
       const names = localizedNames[localeRef.current];
-      const interactionNames = [profileNames, [".text", ".rodata", ".data"], names.achievements, names.channels];
-      const scene = document.querySelector<HTMLElement>('.story-scene[data-active="true"]');
-      const stage = Number(scene?.dataset.scene ?? Math.round(frame.phase));
+      const interactionNames = [profileNames, [".text", ".rodata", ".data"], names.articles, names.channels];
+      const stage = activeStage;
       const available = objectVisibility > 0.6 && Math.abs(frame.phase - stage) < 0.14 && (frame.intro ?? 1) >= 0.995;
       if (!available && interactions!.contains(document.activeElement)) {
         (document.activeElement as HTMLElement).blur();
         focusedItem = -1;
       }
-      interactions!.hidden = !available;
+      if (interactions!.hidden === available) interactions!.hidden = !available;
       interactions!.dataset.elfScene = String(stage);
       element.dataset.interactionStage = available ? String(stage) : "";
       if (!available) { hoveredItem = -1; return; }
@@ -447,6 +449,8 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       const targets = hitTargets(view, stage);
       buttons.forEach((button, index) => {
         const target = targets[index];
+        if (button.hidden === Boolean(target)) button.hidden = !target;
+        if (!target) return;
         setStyle(button, "left", `${target.x.toFixed(2)}px`);
         setStyle(button, "top", `${target.y.toFixed(2)}px`);
         setStyle(button, "width", `${target.width.toFixed(2)}px`);
@@ -471,7 +475,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         drawing.restore();
       }
       const preview = focusedItem >= 0 ? focusedItem : hoveredItem;
-      if (preview < 0) return;
+      if (preview < 0 || !targets[preview]) return;
       drawing.save();
       if (stage === 0) {
         const corners = profileCorners(preview, view);
@@ -493,11 +497,11 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         drawing.stroke();
         drawing.fillStyle = "#b0ffec";
         drawing.font = `400 11px ${mono}`;
-        const label = names.achievements[preview];
+        const label = names.articles[preview];
         drawing.fillText(label, clamp(target.point.x + 14, 16, width - drawing.measureText(label).width - 16), target.point.y - 12);
       }
       if (stage === 3) {
-        const y = -0.45 + preview * 0.8;
+        const y = -0.35 + preview;
         drawing.translate(0, symbolRows(view)[preview].offsetY);
         const corners: Point[] = [[-2.9, y - 0.26, -0.82], [0, y - 0.26, -0.82], [0, y + 0.26, -0.82], [-2.9, y + 0.26, -0.82]];
         drawRectangleGlow(corners, view, symbolGlow);
@@ -596,21 +600,15 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     }
 
     function drawExtraction(view: Camera, opacity: number) {
-      const record = document.querySelector<HTMLElement>('[data-scene="0"] .elf-record');
-      if (!record) return;
-      const bounds = record.getBoundingClientRect();
-      const copyWindow = record.closest(".scene-copy-window")?.getBoundingClientRect();
-      const visibleTop = Math.max(0, copyWindow?.top ?? 0);
-      const visibleBottom = Math.min(height - 30, copyWindow?.bottom ?? height);
-      if (bounds.top < visibleTop || bounds.top > visibleBottom - 20) return;
+      const top = recordTop - scrollY;
+      if (top < headerBottom || top > height - footerHeight) return;
       drawing.save();
       drawing.globalAlpha *= opacity;
       const selected = selection[0];
       const source = project([-2.5 + selected * 1.9, 0.05, planeZ(2, view)], view);
-      const mobile = width < 760;
-      const end = { x: Math.min(bounds.right + 8, width - (mobile ? 18 : 90)), y: bounds.top + 6 };
-      const controlA = { x: mobile ? width - 18 : source.x - 90, y: source.y };
-      const controlB = { x: mobile ? width - 12 : end.x + 85, y: mobile ? end.y - 35 : end.y };
+      const end = { x: Math.min(recordRight + 8, width - 90), y: top + 6 };
+      const controlA = { x: source.x - 90, y: source.y };
+      const controlB = { x: end.x + 85, y: end.y };
       drawing.beginPath();
       drawing.moveTo(source.x, source.y);
       drawing.bezierCurveTo(controlA.x, controlA.y, controlB.x, controlB.y, end.x, end.y);
@@ -694,10 +692,10 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       drawing.fillText(".dynsym", origin.x, origin.y);
       drawing.fillText(".got", got.x, got.y);
       const rows = symbolRows(view);
-      for (let index = 0; index < 3; index++) {
+      for (let index = 0; index < rows.length; index++) {
         drawing.save();
         drawing.translate(0, rows[index].offsetY);
-        const y = -0.45 + index * 0.8;
+        const y = -0.35 + index;
         const active = index === selected;
         const line: Point[] = [[-0.05, y, symbolZ], [0.8, y, -0.15], [1.05, y, -0.15]];
         if (active) {
@@ -707,7 +705,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         const symbol = project([-2.75, y, symbolZ], view);
         const binding = project([1.05, y, -0.15], view);
         drawing.fillStyle = active ? "#d0fff1" : "#7aaf9d";
-        drawing.fillText(["github", "mail", "telegram"][index], symbol.x, symbol.y + 4);
+        drawing.fillText(["github", "repo"][index], symbol.x, symbol.y + 4);
         const state = project([-1.05, y, symbolZ], view);
         drawing.fillStyle = "#639f8c";
         drawing.font = `400 11px ${mono}`;
@@ -731,16 +729,13 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     }
 
     function draw() {
-      if (disposed || document.hidden || !width || textures.length < 4) return;
+      if (disposed || document.hidden || resizeFrame !== null || !width || textures.length < 4) return;
       drawing.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       drawing.fillStyle = "#020708";
       drawing.fillRect(0, 0, width, height);
       const world = assemblyWorld.draw(drawing, width, height, frame);
       const view = camera(world);
-      const fraction = frame.phase - Math.floor(frame.phase);
-      const reveal = fraction < 0.5 ? 1 : smooth((fraction - 0.72) / 0.28);
-      const entrance = smooth(((frame.intro ?? 1) - 0.5) / 0.5);
-      const objectVisibility = smooth((world.arrival - 0.28) / 0.72) * reveal * entrance;
+      const objectVisibility = smooth((world.arrival - 0.28) / 0.72);
       const energy = frame.reduced ? 0 : (frame.energy ?? 0) * (frame.quality === "lite" ? 0.4 : 1);
       const glow = drawing.createRadialGradient(view.cx, view.cy, 0, view.cx, view.cy, width * 0.58);
       glow.addColorStop(0, `rgba(10, 186, 181, ${0.078 + energy * 0.16})`);
@@ -751,10 +746,10 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       const symbolOpacity = smooth(1 - Math.abs(frame.phase - 3));
       drawing.save();
       drawing.globalAlpha = objectVisibility;
-      drawPlanes(view, 1 - symbolOpacity * 0.82);
-      if (frame.phase > 0 && frame.phase < 2) drawMaterialLabel(view, smooth(1 - Math.abs(frame.phase - 1)));
-      if (traceOpacity > 0) drawTrace(view, traceOpacity);
-      if (symbolOpacity > 0) drawSymbols(view, symbolOpacity);
+      if (objectVisibility > 0) drawPlanes(view, 1 - symbolOpacity * 0.82);
+      if (objectVisibility > 0 && frame.phase > 0 && frame.phase < 2) drawMaterialLabel(view, smooth(1 - Math.abs(frame.phase - 1)));
+      if (objectVisibility > 0 && traceOpacity > 0) drawTrace(view, traceOpacity);
+      if (objectVisibility > 0 && symbolOpacity > 0) drawSymbols(view, symbolOpacity);
       drawing.restore();
       if (width >= 760) {
         const rightCopy = smooth(frame.phase - 2);
@@ -774,24 +769,17 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         drawing.fillStyle = shade;
         drawing.fillRect(0, copyTop - 45, width, height - copyTop + 45);
       }
-      if (frame.phase < 0.75) drawExtraction(view, (1 - smooth((frame.phase - 0.35) / 0.4)) * objectVisibility);
+      if (width >= 760 && frame.phase < 0.75 && objectVisibility > 0) drawExtraction(view, (1 - smooth((frame.phase - 0.35) / 0.4)) * objectVisibility);
       updateInteractions(view, objectVisibility);
-      element.dataset.worldArrival = world.arrival.toFixed(4);
-      element.dataset.worldZoom = world.cameraZoom.toFixed(4);
-      element.dataset.objectScale = view.scale.toFixed(3);
-      element.dataset.focusX = world.focusX.toFixed(3);
-      element.dataset.focusY = world.focusY.toFixed(3);
-      element.dataset.renderQuality = frame.quality ?? "full";
-      element.dataset.motionEnergy = energy.toFixed(4);
-      element.dataset.introProgress = (frame.intro ?? 1).toFixed(4);
     }
 
     function updateFrame(event: Event) {
       const next = (event as CustomEvent<ElfFrame>).detail;
       const qualityChanged = (next.quality ?? "full") !== (frame.quality ?? "full");
       const nextStage = Math.round(clamp(next.phase, 0, 3));
-      const nextSelection = [0, 1, 2, 3].map((index) => clamp(Math.round(next.selected[index] ?? 0), 0, 2));
-      const changed = nextStage !== activeStage || nextSelection.some((value, index) => value !== selection[index]);
+      const nextSelection = [0, 1, 2, 3].map((index) => clamp(Math.round(next.selected[index] ?? 0), 0, index < 2 ? 2 : 1));
+      const changed = nextSelection.some((value, index) => value !== selection[index]);
+      if (nextStage !== activeStage) { hoveredItem = focusedItem = flightStartedAt = -1; }
       if (changed) flightStartedAt = next.time;
       if (nextSelection[1] !== selection[1]) {
         const target = [0, 1, 2].map((index) => Number(index === nextSelection[1]));
@@ -807,7 +795,6 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         projectFocus = transition.from.map((value, index) => mix(value, transition.to[index], fraction));
         if (fraction === 1) focusTransition = null;
       }
-      element.dataset.phase = frame.phase.toFixed(3);
       if (qualityChanged) resize();
       else draw();
     }
@@ -816,8 +803,11 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       resizeFrame = null;
       if (disposed) return;
       const bounds = element.getBoundingClientRect();
-      width = bounds.width || innerWidth;
-      height = bounds.height || innerHeight;
+      width = bounds.width;
+      height = bounds.height;
+      if (!width || !height) return;
+      // Preserve the projection, but allocate pixels only for the visible strip above the text.
+      const canvasHeight = surface.getBoundingClientRect().height;
       headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 96;
       footerHeight = document.querySelector(".site-footer")?.getBoundingClientRect().height ?? 65;
       // Keep the marker layout stable while scroll and pointer motion change the camera.
@@ -828,28 +818,40 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       copyTops = scenes.map((scene) => parseFloat(getComputedStyle(scene.querySelector(".scene-panel")!).paddingTop));
       copyRights = scenes.map((scene) => {
         const bounds = scene.querySelector(".scene-copy-window")!.getBoundingClientRect();
-        const sceneX = parseFloat(scene.style.getPropertyValue("--scene-x")) || 0;
-        return bounds.right - sceneX;
+        return bounds.right;
       });
-      pixelRatio = Math.min(devicePixelRatio || 1, frame.quality === "lite" ? 1 : 1.5);
-      surface.width = Math.round(width * pixelRatio);
-      surface.height = Math.round(height * pixelRatio);
-      mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
-      assemblyWorld.rebuild(mono, pixelRatio);
-      createTextures();
+      const record = document.querySelector(".about-scene .elf-record")?.getBoundingClientRect();
+      recordTop = (record?.top ?? 0) + scrollY;
+      recordRight = record?.right ?? 0;
+
+      // A resize changes projection. Only a new pixel scale or typeface needs fresh textures.
+      const ratio = Math.min(devicePixelRatio || 1, frame.quality === "lite" ? 1 : 1.5,
+        Math.sqrt(2_500_000 / (width * canvasHeight)));
+      const family = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
+      const rebuild = !texturesReady || Math.abs(pixelRatio - ratio) > 0.05 || mono !== family;
+      pixelRatio = ratio;
+      const w = Math.round(width * ratio), h = Math.round(canvasHeight * ratio);
+      if (surface.width !== w) surface.width = w;
+      if (surface.height !== h) surface.height = h;
+      if (rebuild) {
+        mono = family;
+        assemblyWorld.rebuild(mono, pixelRatio);
+        createTextures();
+        texturesReady = true;
+      }
       draw();
       element.dataset.ready = "true";
     }
 
     function scheduleResize() {
-      if (resizeFrame === null) resizeFrame = requestAnimationFrame(resize);
+      if (!disposed && !document.hidden && resizeFrame === null) resizeFrame = requestAnimationFrame(resize);
     }
 
     const observer = new ResizeObserver(scheduleResize);
     observer.observe(element);
     document.querySelectorAll(".scene-copy-window, .site-header").forEach((node) => observer.observe(node));
     addEventListener(ELF_FRAME_EVENT, updateFrame);
-    addEventListener("visibilitychange", scheduleResize);
+    document.addEventListener("visibilitychange", scheduleResize);
     const buttonListeners = buttons.map((button, index) => {
       const enter = () => { hoveredItem = index; draw(); };
       const leave = () => { hoveredItem = -1; draw(); };
@@ -861,13 +863,15 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       button.addEventListener("blur", blur);
       return { button, enter, leave, focus, blur };
     });
-    resize();
-    document.fonts.ready.then(() => { if (!disposed) scheduleResize(); });
+    scheduleResize();
+    if (document.fonts.status !== "loaded") {
+      document.fonts.ready.then(() => { texturesReady = false; scheduleResize(); });
+    }
     return () => {
       disposed = true;
       observer.disconnect();
       removeEventListener(ELF_FRAME_EVENT, updateFrame);
-      removeEventListener("visibilitychange", scheduleResize);
+      document.removeEventListener("visibilitychange", scheduleResize);
       buttonListeners.forEach(({ button, enter, leave, focus, blur }) => {
         button.removeEventListener("pointerenter", enter);
         button.removeEventListener("pointerleave", leave);

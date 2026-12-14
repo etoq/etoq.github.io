@@ -1,45 +1,14 @@
 export type Locale = "ru" | "en";
 
-export type Project = {
-  title: string;
-  summary: string;
-  contribution: string;
-  result: string;
-  technologies: string[];
-  url: string;
-};
-
-export type Achievement = {
-  title: string;
-  date: string;
-  role: string;
-  result: string;
-  url?: string;
-};
-
-export const publicData: {
-  projects: Record<Locale, Project[]>;
-  achievements: Record<Locale, Achievement[]>;
-  githubUrl: string | null;
-  email: string | null;
-  telegramUrl: string | null;
-  resumeUrl: string | null;
-} = {
-  projects: { ru: [], en: [] },
-  achievements: { ru: [], en: [] },
-  githubUrl: null,
-  email: null,
-  telegramUrl: null,
-  resumeUrl: null,
-};
+export const profileUrl = "https://github.com/etoq";
 
 export const content = {
   ru: {
     metadata: {
       title: "eto — Malware analysis & Linux reverse engineering",
-      description: "Личное портфолио eto. Изучаю анализ вредоносного ПО, Linux и reverse engineering. Участвую в CTF.",
+      description: "Личное портфолио eto. Изучаю Linux reverse engineering, участвую в CTF. Публикую отчёты по статическому и динамическому анализу Rekoobe.",
     },
-    navigation: { about: "Обо мне", learning: "Направления", projects: "Проекты", achievements: "Достижения", contact: "Контакты" },
+    navigation: { about: "Обо мне", learning: "Направления", projects: "Проекты", articles: "Статьи", contact: "Контакты" },
     skip: "Перейти к содержанию",
     language: "EN — Switch to English",
     intro: "Я eto. Учусь анализировать вредоносный код, разбирать Linux-программы и проверять свои выводы. Участвую в CTF.",
@@ -69,14 +38,10 @@ export const content = {
       visualLabel: "Стилизованные слои ELF-файла — секции кода, констант и данных.",
     },
     projects: "Проекты",
-    achievements: "Достижения",
+    articles: "Статьи",
     contact: "Контакты",
-    soon: "Скоро",
-    contribution: "Мой вклад",
-    result: "Результат",
-    openProject: "Открыть проект",
-    source: "Источник",
-    contactLinks: { email: "Почта", telegram: "Telegram", resume: "Резюме" },
+    date: "14 декабря 2026",
+    minutes: "мин",
     top: "Наверх",
     notFound: "Страница не найдена",
   },
@@ -85,7 +50,7 @@ export const content = {
       title: "eto — Malware analysis & Linux reverse engineering",
       description: "eto’s personal portfolio. Learning malware analysis, Linux and reverse engineering, and taking part in CTFs.",
     },
-    navigation: { about: "About", learning: "Focus", projects: "Projects", achievements: "Achievements", contact: "Contact" },
+    navigation: { about: "About", learning: "Focus", projects: "Projects", articles: "Articles", contact: "Contact" },
     skip: "Skip to content",
     language: "RU — Переключить на русский",
     intro: "I’m eto. I’m learning to analyze malware, reverse Linux programs and test my findings. I take part in CTFs.",
@@ -115,14 +80,10 @@ export const content = {
       visualLabel: "Stylized ELF file layers showing code, constant and data sections.",
     },
     projects: "Projects",
-    achievements: "Achievements",
+    articles: "Articles",
     contact: "Contact",
-    soon: "Coming soon",
-    contribution: "My contribution",
-    result: "Result",
-    openProject: "Open project",
-    source: "Source",
-    contactLinks: { email: "Email", telegram: "Telegram", resume: "Résumé" },
+    date: "14 December 2026",
+    minutes: "min",
     top: "Back to top",
     notFound: "Page not found",
   },
@@ -138,11 +99,7 @@ export const elfContent = {
       { title: "Проверяю поведение программы", body: "Учусь связывать инструкции и преобразования данных с поведением программы. Проверяю предположения по коду и наблюдениям." },
       { title: "Участвую в CTF", body: "Применяю знания к практическим задачам. Часть разбираю с подсказками." },
     ],
-    operations: ["strings / .rodata", "sample / материалы исследования", "trace / события и подтверждения", ".dynsym / связь"],
-    projectIntro: "Код, наблюдения и сигнатуры, полученные в ходе исследования образцов.",
-    achievementIntro: "CTF, исследовательские работы и публикации.",
-    contactIntro: "Контактные данные появятся здесь.",
-    achievementTabs: ["CTF", "исследование", "публикация"],
+    operations: ["strings / .rodata", "sample / материалы исследования", "trace / rekoobe", ".dynsym / связь"],
     sampleLabel: "Схема ELF64 / x86-64",
     choose: "Выбрать запись",
     console: "Что изучаю",
@@ -155,14 +112,42 @@ export const elfContent = {
       { title: "Tracing program behavior", body: "I’m learning to connect instructions and data transformations to program behavior, testing assumptions against code and observations." },
       { title: "Taking part in CTFs", body: "I apply what I learn to practical challenges. I work through some of them with guidance." },
     ],
-    operations: ["strings / .rodata", "sample / research materials", "trace / events and evidence", ".dynsym / contact"],
-    projectIntro: "Code, observations and signatures produced while investigating samples.",
-    achievementIntro: "CTFs, research work and publications.",
-    contactIntro: "Contact details will appear here.",
-    achievementTabs: ["CTF", "research", "publication"],
+    operations: ["strings / .rodata", "sample / research materials", "trace / rekoobe", ".dynsym / contact"],
     sampleLabel: "Schematic ELF64 / x86-64",
     choose: "Choose an entry",
     console: "What I’m learning",
     consoleHint: "My areas of practice",
   },
 } as const;
+
+export const reports = [
+  {
+    slug: "rekoobe-static",
+    part: 1,
+    minutes: 9,
+    ru: {
+      title: "Статический анализ Rekoobe",
+      summary: "Как устроен образец, какие данные он собирает и какие команды обрабатывает.",
+    },
+    en: {
+      title: "Static analysis of Rekoobe",
+      summary: "How the sample is structured, what it collects and which commands it handles.",
+    },
+  },
+  {
+    slug: "rekoobe-dynamic",
+    part: 2,
+    minutes: 6,
+    ru: {
+      title: "Динамический анализ Rekoobe",
+      summary: "Три запуска на Debian 11 и 13. В одном случае процесс отправил данные, в двух других завершился с SIGSEGV.",
+    },
+    en: {
+      title: "Dynamic analysis of Rekoobe",
+      summary: "Three runs on Debian 11 and 13. One process sent data and two stopped with SIGSEGV.",
+    },
+  },
+] as const;
+
+export type Report = (typeof reports)[number];
+export const articlePath = (report: Report) => `/articles/${report.slug}/`;

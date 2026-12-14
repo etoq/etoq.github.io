@@ -19,10 +19,7 @@ export default function IntroSequence() {
     if (!playing) return;
     const root = document.getElementById("portfolio");
     if (!root) return;
-    root.dataset.introStarted = String(performance.now());
     root.dataset.introState = "playing";
-    root.style.setProperty("--intro-progress", "0");
-    root.style.setProperty("--intro-content-reveal", "0");
     timerRef.current = window.setTimeout(() => finishRef.current(), ELF_INTRO_DURATION);
     return () => {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
@@ -37,12 +34,14 @@ export default function IntroSequence() {
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     const aboutEntry = ["", "#about", "#top", "#main"].includes(location.hash);
     const savedPosition = Number(new URLSearchParams(location.search).get("p")) > 0;
-    const eligible = aboutEntry && !savedPosition && scrollY <= 32 && !motionQuery.matches
+    let played = false;
+    try {
+      played = sessionStorage.getItem("eto.intro") === "shown" || localStorage.getItem("eto.graphicsQuality") === "lite";
+    } catch { /* Storage is optional. */ }
+    const eligible = !played && aboutEntry && !savedPosition && scrollY <= 32 && !motionQuery.matches
       && !document.hidden && navigation?.type !== "back_forward";
     if (!eligible) {
       root.dataset.introState = "complete";
-      root.style.setProperty("--intro-progress", "1");
-      root.style.setProperty("--intro-content-reveal", "1");
       return;
     }
 
@@ -54,8 +53,6 @@ export default function IntroSequence() {
       completed = true;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       root!.dataset.introState = "complete";
-      root!.style.setProperty("--intro-progress", "1");
-      root!.style.setProperty("--intro-content-reveal", "1");
       removeEventListener("wheel", finish, true);
       removeEventListener("pointerdown", finish, true);
       removeEventListener("keydown", finish, true);
@@ -75,6 +72,7 @@ export default function IntroSequence() {
 
     finishRef.current = finish;
     setPlaying(true);
+    try { sessionStorage.setItem("eto.intro", "shown"); } catch { /* Private browsing. */ }
     addEventListener("wheel", finish, { passive: true, capture: true });
     addEventListener("pointerdown", finish, { passive: true, capture: true });
     addEventListener("keydown", finish, { capture: true });

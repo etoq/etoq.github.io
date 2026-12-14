@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { content, type Locale, type Project } from "@/lib/content";
+import { content, type Locale } from "@/lib/content";
+import { config } from "@/lib/config";
+import { Icon } from "./SiteLinks";
 import { elfInstructions } from "@/lib/elf";
 
 const materials = [
@@ -37,12 +39,10 @@ export default function ProjectConsole({
   locale,
   selected,
   onSelect,
-  projects,
 }: {
   locale: Locale;
   selected: number;
   onSelect: (item: number) => void;
-  projects: Project[];
 }) {
   const copy = content[locale];
   const activeMaterial = materials[Math.max(0, Math.min(materials.length - 1, selected))];
@@ -78,9 +78,9 @@ export default function ProjectConsole({
       frame = null;
       if (disposed || document.hidden || !active) return;
       if (startedAt === null) startedAt = timestamp;
-      const progress = Math.min(1, (timestamp - startedAt) / 1450);
+      const progress = Math.min(1, (timestamp - startedAt) / 820);
       const typedLength = Math.floor(Math.min(1, progress / 0.46) * activeMaterial.command.length);
-      command!.textContent = activeMaterial.command.slice(0, typedLength);
+      if (command!.textContent?.length !== typedLength) command!.textContent = activeMaterial.command.slice(0, typedLength);
       lineRefs.current.forEach((line, index) => {
         line?.style.setProperty("--terminal-line-reveal", reveal((progress - 0.38 - index * 0.12) / 0.24).toFixed(4));
       });
@@ -131,7 +131,7 @@ export default function ProjectConsole({
   return (
     <article className="project-console" ref={hostRef} aria-label={copy.projects}>
       <header className="project-console-header">
-        <h2 id="projects-title" className="project-console-identity">eto@lab <span>~/projects</span></h2>
+        <p className="project-console-identity">eto@lab <span>~/projects</span></p>
         <span className="project-console-caption">{locale === "ru" ? "Схема eto.elf" : "Schematic eto.elf"}</span>
       </header>
       <div className="project-console-body">
@@ -156,19 +156,9 @@ export default function ProjectConsole({
             ))}</code>
           </pre>
         </div>
-        <div className="project-console-projects">
-          <p className="project-console-directory">./projects</p>
-          {projects.length ? projects.map((project) => (
-            <article className="project" key={project.title}>
-              <h3>{project.title}</h3>
-              <p>{project.summary}</p>
-              <p><span>{copy.contribution}</span> {project.contribution}</p>
-              <p><span>{copy.result}</span> {project.result}</p>
-              <p className="project-technologies">{project.technologies.join(" / ")}</p>
-              <a href={project.url}>{copy.openProject}</a>
-            </article>
-          )) : <p className="coming-soon project-console-empty">{copy.soon}</p>}
-        </div>
+        <a className="project-source" href={config.repositoryUrl + "/blob/main/src/components/ElfBackdrop.tsx"}>
+          {locale === "ru" ? "Код визуализации ELF" : "ELF visualization source"}<Icon name="external" size={15} />
+        </a>
       </div>
     </article>
   );

@@ -1,28 +1,30 @@
 import type { Metadata } from "next";
-import { content, type Locale } from "./content";
+import { articlePath, content, type Locale, type Report } from "./content";
 import { absoluteUrl, localPath } from "./config";
 
-export function pageMetadata(locale: Locale): Metadata {
-  const copy = content[locale].metadata;
-  const path = locale === "ru" ? "/" : "/en/";
+export function pageMetadata(locale: Locale, report?: Report): Metadata {
+  const copy = report ? { title: report.ru.title + " — eto", description: report.ru.summary } : content[locale].metadata;
+  const cover = report ? `/rekoobe/${report.slug}.jpg` : "/og.png";
+  const path = report ? articlePath(report) : locale === "ru" ? "/" : "/en/";
   return {
     title: copy.title,
     description: copy.description,
+    other: { "page-type": "software", "site-kind": "software" },
     alternates: {
       canonical: absoluteUrl(path),
-      languages: { ru: absoluteUrl("/"), en: absoluteUrl("/en/"), "x-default": absoluteUrl("/") },
+      languages: report ? undefined : { ru: absoluteUrl("/"), en: absoluteUrl("/en/"), "x-default": absoluteUrl("/") },
     },
     icons: { icon: { url: localPath("/favicon.svg"), type: "image/svg+xml" } },
     openGraph: {
-      type: "website",
+      type: report ? "article" : "website",
       title: copy.title,
       description: copy.description,
       url: absoluteUrl(path),
       siteName: "eto",
       locale: locale === "ru" ? "ru_RU" : "en_US",
-      alternateLocale: locale === "ru" ? "en_US" : "ru_RU",
-      images: [{ url: absoluteUrl("/og.png"), width: 1200, height: 630, alt: "eto — Malware analysis" }],
+      alternateLocale: report ? undefined : locale === "ru" ? "en_US" : "ru_RU",
+      images: [{ url: absoluteUrl(cover), width: 1200, height: 630, alt: copy.title }],
     },
-    twitter: { card: "summary_large_image", title: copy.title, description: copy.description, images: [absoluteUrl("/og.png")] },
+    twitter: { card: "summary_large_image", title: copy.title, description: copy.description, images: [absoluteUrl(cover)] },
   };
 }

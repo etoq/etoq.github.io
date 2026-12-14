@@ -50,14 +50,14 @@ export default function SignatureMark() {
         fill="url(#eto-about-metal)" stroke="url(#eto-about-rim)" strokeWidth="1.5"
       >eto</text>
       <g clipPath="url(#eto-about-mask)" className="signature-shine" opacity=".9">
-        <rect width="880" height="405" fill="url(#eto-about-assembly)" />
+        <rect x="120" y="70" width="640" height="330" fill="url(#eto-about-assembly)" />
         <rect
           className="signature-beam"
           x="0" y="0" width="230" height="405"
           fill="url(#eto-about-beam)"
         />
         <path
-          d="M0 263 880 221"
+          d="M120 257 760 227"
           className="signature-etched-line"
           fill="none" stroke="#9cf5e6" strokeOpacity=".14" strokeWidth=".6"
         />

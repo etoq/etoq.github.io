@@ -1,4 +1,5 @@
 import localFont from "next/font/local";
+import { localPath } from "@/lib/config";
 import type { ReactNode } from "react";
 import type { Locale } from "@/lib/content";
 import "@/app/globals.css";
@@ -12,10 +13,8 @@ const geologica = localFont({
 });
 
 const mono = localFont({
-  src: [
-    { path: "../../public/fonts/ibm-plex-mono-regular.woff2", weight: "400", style: "normal" },
-    { path: "../../public/fonts/ibm-plex-mono-medium.woff2", weight: "500", style: "normal" },
-  ],
+  src: "../../public/fonts/ibm-plex-mono-regular.woff2",
+  weight: "400",
   variable: "--font-mono",
   display: "swap",
   fallback: ["monospace"],
@@ -23,7 +22,14 @@ const mono = localFont({
 
 export default function SiteDocument({ children, locale }: { children: ReactNode; locale: Locale }) {
   return (
-    <html lang={locale} className={`${geologica.variable} ${mono.variable}`}>
+    <html lang={locale} data-type="software" suppressHydrationWarning className={`${geologica.variable} ${mono.variable}`}>
+      <head>
+        <meta name="theme-color" content="#020708" />
+        <link rel="stylesheet" href={localPath("/assets/motion/motion.css")} />
+        <script dangerouslySetInnerHTML={{ __html:
+          "document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)"
+        }} />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -33,7 +33,7 @@ export default function AnalysisConsole({ copy }: { copy: PageContent }) {
               style={{ "--row-index": index } as CSSProperties}
             >
               <div className="console-row-copy">
-                <h3>{item.title}</h3>
+                <strong>{item.title}</strong>
                 <p>{item.description}</p>
               </div>
               <span className="console-state">
