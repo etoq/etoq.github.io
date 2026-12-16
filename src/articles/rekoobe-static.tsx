@@ -1,4 +1,3 @@
-import { localPath } from "@/lib/config";
 import { CodeBlock, Figure, type Article } from "@/components/ReportBody";
 
 const article: Article = {
@@ -247,7 +246,6 @@ lVar4 = write(iVar2,&DAT_006d1420,(long)local_1c);`}</CodeBlock>
 }`}</CodeBlock>
           <p>Проверка в Debian 11 с YARA 4.0.5. Для <code>./rekoobe.sample</code> получено совпадение. Для контрольного файла <code>/bin/ls</code> вывод был пустым.</p>
           <CodeBlock language="text">{`Rekoobe_Likemae ./rekoobe.sample`}</CodeBlock>
-          <p><a href={localPath("/rekoobe/rekoobe-static.pdf")}>Скачать статический отчет в PDF</a></p>
         </>
       ),
     },
