@@ -1,3 +1,4 @@
+import { localPath } from "@/lib/config";
 import { CodeBlock, Figure, type Article } from "@/components/ReportBody";
 
 const article: Article = {
@@ -227,6 +228,26 @@ lVar4 = write(iVar2,&DAT_006d1420,(long)local_1c);`}</CodeBlock>
             </tbody>
           </table>
           <p><em>Индикаторы извлечены при статическом анализе</em></p>
+        </>
+      ),
+    },
+    {
+      id: "yara",
+      title: "YARA-детект",
+      body: (
+        <>
+          <p>Правило <code>Rekoobe_Likemae</code> срабатывает, если в одном файле найдены обе строки, связанные с автозапуском <code>likemae</code>.</p>
+          <CodeBlock language="yara">{`rule Rekoobe_Likemae {
+    strings:
+        $enable_service = "systemctl enable likemae"
+        $exec_start = "ExecStart=/bin/bash -c /usr/bin/likemae"
+
+    condition:
+        $enable_service and $exec_start
+}`}</CodeBlock>
+          <p>Проверка в Debian 11 с YARA 4.0.5. Для <code>./rekoobe.sample</code> получено совпадение. Для контрольного файла <code>/bin/ls</code> вывод был пустым.</p>
+          <CodeBlock language="text">{`Rekoobe_Likemae ./rekoobe.sample`}</CodeBlock>
+          <p><a href={localPath("/rekoobe/rekoobe-static.pdf")}>Скачать статический отчет в PDF</a></p>
         </>
       ),
     },

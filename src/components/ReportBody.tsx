@@ -14,10 +14,11 @@ const labels = {
   ini: "systemd",
   asm: "x86-64",
   text: "Вывод",
+  yara: "YARA",
 };
 
 // Tokenize once during static export. Code stays plain text for selection and copying.
-const tokens = /(\/\*.*?\*\/|"(?:\\.|[^"\\])*"|\b(?:SIG[A-Z]+|E[A-Z]{2,})\b|\b(?:if|do|while|return|else)\b|\b\w+(?=\()|\b(?:0x[\da-fA-F]+|\d+)\b)/g;
+const tokens = /(\/\*.*?\*\/|"(?:\\.|[^"\\])*"|\b(?:SIG[A-Z]+|E[A-Z]{2,})\b|\b(?:if|do|while|return|else|rule|strings|condition|and)\b|\b\w+(?=\()|\b(?:0x[\da-fA-F]+|\d+)\b)/g;
 
 function highlight(text: string) {
   return text.split(tokens).map((token, i) => {
