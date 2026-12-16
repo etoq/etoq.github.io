@@ -1,3 +1,4 @@
+import { ARTICLES, CONTACT, sceneValues } from "./sections";
 import { createTexture, type DrawingSurface, type DrawingContext } from "./canvas";
 import { elfInstructions, sceneCenterX, sceneCenterY, type ElfFrame } from "./elf";
 
@@ -105,12 +106,12 @@ const connections: Connection[] = [
   { from: "strings", to: "data", bend: 0.4, label: "rip-relative" },
 ];
 
-const foci: WorldFocus[] = [
+const foci = sceneValues<WorldFocus>([
   { block: "header", zoom: 0.95, angle: -0.12, arc: -260 },
   { block: "sections", zoom: 0.92, angle: -0.07, arc: 320 },
   { block: "decode", zoom: 0.98, angle: 0.035, arc: -250 },
   { block: "data", zoom: 1.02, angle: 0.045, arc: 0 },
-];
+]);
 
 function clamp(value: number, minimum = 0, maximum = 1) {
   return Math.max(minimum, Math.min(maximum, value));
@@ -354,8 +355,8 @@ export function createAssemblyWorld() {
   }
 
   function draw(context: DrawingContext, width: number, height: number, frame: ElfFrame): AssemblyWorldView {
-    const phase = clamp(frame.phase, 0, 3);
-    const index = Math.min(2, Math.floor(phase));
+    const phase = clamp(frame.phase, 0, CONTACT);
+    const index = Math.min(CONTACT - 1, Math.floor(phase));
     const fraction = phase - index;
     const blend = smooth(fraction);
     const current = foci[index];
@@ -387,7 +388,7 @@ export function createAssemblyWorld() {
     context.scale(scale, scale);
     context.translate(-cameraX, -cameraY);
     drawAddressField(context, cameraX, cameraY, frame.quality === "lite");
-    if (frame.quality !== "lite" || phase > 2.3) drawMemoryRibbon(context, cameraX, cameraY, frame);
+    if (frame.quality !== "lite" || phase > ARTICLES + 0.3) drawMemoryRibbon(context, cameraX, cameraY, frame);
     connections.forEach((connection, connectionIndex) => drawConnection(context, connection, connectionIndex, frame));
     listings.forEach((listing) => drawListing(context, listing, frame, arrival));
     context.restore();

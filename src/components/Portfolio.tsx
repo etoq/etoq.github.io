@@ -2,10 +2,11 @@
 
 import Script from "next/script";
 import { useCallback, useEffect, useState } from "react";
-import { articlePath, content, elfContent, profileUrl, reports, type Locale } from "@/lib/content";
+import { articlePath, contactEmail, content, elfContent, profileUrl, reports, type Locale } from "@/lib/content";
 import { absoluteUrl, localPath } from "@/lib/config";
 import type { GraphicsQuality } from "@/lib/elf";
-import { SECTION_IDS, type SceneState } from "@/lib/scene-state";
+import type { SceneState } from "@/lib/scene-state";
+import { SECTION_IDS, SHOW_PROJECTS, PROJECTS, initialSelection, locations } from "@/lib/sections";
 import ElfBackdrop from "./ElfBackdrop";
 import AnalysisConsole from "./AnalysisConsole";
 import MotionController from "./MotionController";
@@ -15,13 +16,11 @@ import SignatureMark from "./SignatureMark";
 import GraphicsControl from "./GraphicsControl";
 import IntroSequence from "./IntroSequence";
 
-const SAMPLE_LABELS = [".rodata", "sections", "trace", ".dynsym"];
-
 export default function Portfolio({ locale: initialLocale }: { locale: Locale }) {
   const [locale, setLocale] = useState(initialLocale);
   const copy = content[locale];
   const sceneCopy = elfContent[locale];
-  const [selected, setSelected] = useState([0, 0, 0, 0]);
+  const [selected, setSelected] = useState(initialSelection);
   const [graphics, setGraphics] = useState<GraphicsQuality>("full");
   const journal = sceneCopy.journal[selected[0]];
   const selectItem = useCallback((scene: number, item: number) => {
@@ -29,7 +28,7 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
       ? previous
       : previous.map((value, index) => index === scene ? item : value));
   }, []);
-  const selectProject = useCallback((item: number) => selectItem(1, item), [selectItem]);
+  const selectProject = useCallback((item: number) => selectItem(PROJECTS, item), [selectItem]);
   const restoreState = useCallback((state: SceneState) => {
     setLocale(state.locale);
     setSelected(state.selected);
@@ -97,15 +96,15 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                           <p className="practice-note">{copy.about.practice}</p>
                         </details>
                         <a className="articles-jump btn btn--secondary" href="#articles">
-                          {locale === "ru" ? "Читать статьи" : "Read articles"}<Icon name="down" size={15} />
+                          {locale === "ru" ? "читать статьи" : "Read articles"}<Icon name="down" size={15} />
                         </a>
                       </div>
                     </>
                   )}
-                  {id === "projects" && (
+                  {SHOW_PROJECTS && id === "projects" && (
                     <>
                       <h2 className="scene-title" id="projects-title">{copy.projects}</h2>
-                      <ProjectConsole locale={locale} selected={selected[1]} onSelect={selectProject} />
+                      <ProjectConsole locale={locale} selected={selected[scene]} onSelect={selectProject} />
                     </>
                   )}
                   {id === "articles" && (
@@ -131,9 +130,16 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                       <p className="elf-operation">{sceneCopy.operations[scene]}</p>
                       <h2 className="scene-title" id="contact-title">{copy.contact}</h2>
                       <div className="contact-links">
-                        <a className="btn btn--secondary" href={profileUrl}>
-                          <span>GitHub</span><span>@etoq</span><Icon name="external" size={17} />
-                        </a>
+                        {[
+                          { label: "GitHub", text: "@etoq", href: profileUrl, icon: "external" as const },
+                          { label: copy.email, text: contactEmail, href: "mailto:" + contactEmail, icon: "mail" as const },
+                        ].map(({ label, text, href, icon }, index) => (
+                          <a key={href} className="btn btn--secondary" href={href} data-current={selected[scene] === index}
+                            onFocus={() => selectItem(scene, index)}
+                            onPointerEnter={event => { if (event.pointerType === "mouse") selectItem(scene, index); }}>
+                            <span>{label}</span><span>{text}</span><Icon name={icon} size={17} />
+                          </a>
+                        ))}
                       </div>
                     </>
                   )}
@@ -146,7 +152,7 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
       <ElfBackdrop locale={locale} onSelect={selectItem} />
       <footer className="site-footer">
         <span>{sceneCopy.sampleLabel}</span>
-        <span className="sample-location" aria-hidden="true">eto.elf / <span data-sample-location>{SAMPLE_LABELS[0]}</span></span>
+        <span className="sample-location" aria-hidden="true">eto.elf / <span data-sample-location>{locations[0]}</span></span>
         <a href="#about">{copy.top}</a>
       </footer>
       <MotionController onRestore={restoreState} />

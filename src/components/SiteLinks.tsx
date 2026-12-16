@@ -5,6 +5,7 @@ const paths = {
   up: "M12 21V4m-7 7 7-7 7 7",
   right: "M3 12h17m-7-7 7 7-7 7",
   left: "M21 12H4m7-7-7 7 7 7",
+  mail: "M3 5h18v14H3zM3 6l9 7 9-7",
   external: "M5 19 19 5M6 5h13v13",
   time: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
   contents: "M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2",

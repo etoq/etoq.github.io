@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { monoFontPath } from "@/lib/config";
+import { CONTACT, PROJECTS, initialSelection, sceneValues } from "@/lib/sections";
 import type { Locale } from "@/lib/content";
 import {
   ELF_FRAME_EVENT, articleNames, materialNames, profileNames,
@@ -10,8 +11,8 @@ import {
 import type { createElfRenderer } from "@/lib/elf-renderer";
 
 const groups = {
-  ru: ["Обо мне в схеме ELF", "Материалы образца", "Статьи о Rekoobe"],
-  en: ["About me in the ELF scene", "Sample materials", "Rekoobe articles"],
+  ru: sceneValues(["Обо мне в схеме ELF", "Материалы образца", "Статьи о Rekoobe", "Контакты"]),
+  en: sceneValues(["About me in the ELF scene", "Sample materials", "Rekoobe articles", "Contact"]),
 };
 
 export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSelect: (scene: number, item: number) => void }) {
@@ -46,7 +47,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     const transforms: string[] = [];
     let frame: ElfFrame = latestFrame.current ?? {
       phase: 0, time: 0, pointerX: 0, pointerY: 0, reduced: false,
-      selected: [0, 0, 0, 0], quality: "full",
+      selected: initialSelection(), quality: "full",
     };
 
     const measure = (): SceneSize | null => {
@@ -89,13 +90,13 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         host.dataset.interactionStage = String(stage);
         controls.dataset.elfScene = String(stage);
         controls.setAttribute("aria-label", groups[lang][stage]);
-        const labels = [profileNames, [".text", ".rodata", ".data"], articleNames[lang]][stage];
+        const labels = stage === 0 ? profileNames : stage === PROJECTS ? [".text", ".rodata", ".data"] : articleNames[lang];
         buttons.forEach((button, index) => {
           button.hidden = !targets[index];
           if (button.hidden) return;
-          button.dataset.labelVisible = String(stage === 1);
+          button.dataset.labelVisible = String(stage === PROJECTS);
           button.dataset.elfScene = String(stage);
-          button.setAttribute("aria-label", stage === 1 ? `${labels[index]} / ${materialNames[index]}` : labels[index]);
+          button.setAttribute("aria-label", stage === PROJECTS ? `${labels[index]} / ${materialNames[index]}` : labels[index]);
           button.setAttribute("aria-pressed", String(frame.selected[stage] === index));
           button.querySelector(".elf-hit-label")!.textContent = labels[index];
         });
@@ -212,7 +213,7 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
           <button type="button" className="elf-hit-target" data-elf-item={index} key={name}
             aria-label={name} onClick={() => {
               const stage = Number(hostRef.current?.dataset.interactionStage);
-              if (Number.isInteger(stage) && stage >= 0 && stage < 3) onSelect(stage, index);
+              if (Number.isInteger(stage) && stage >= 0 && stage < CONTACT) onSelect(stage, index);
             }}>
             <span className="elf-hit-label">{name}</span>
           </button>

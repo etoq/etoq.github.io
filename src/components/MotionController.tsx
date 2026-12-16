@@ -2,10 +2,10 @@
 
 import { useEffect } from "react";
 import { ELF_FRAME_EVENT, ELF_INTRO_DURATION, type ElfFrame } from "@/lib/elf";
+import { locations } from "@/lib/sections";
 import { readSceneState, sceneUrl, sectionForHash, type SceneState } from "@/lib/scene-state";
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
-const locations = [".rodata", "sections", "trace", ".dynsym"];
 
 export default function MotionController({ onRestore }: { onRestore: (state: SceneState) => void }) {
   useEffect(() => {

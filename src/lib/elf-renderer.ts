@@ -1,3 +1,4 @@
+import { ARTICLES, CONTACT, PROJECTS, SECTION_IDS, initialSelection, sceneValues } from "./sections";
 import { createAssemblyWorld } from "./assembly-world";
 import { createTexture, type DrawingSurface } from "./canvas";
 import {
@@ -19,6 +20,22 @@ type FocusTransition = { from: number[]; to: number[]; startedAt: number };
 type HitTarget = { x: number; y: number; width: number; height: number; point: ScreenPoint };
 type RectangleGlow = { image: DrawingSurface; width: number; height: number; padding: number };
 
+const cameraStops = {
+  extent: sceneValues([4.3, 6.2, 4.1, 4.1]),
+  span: sceneValues([13, 13, 14, 15]),
+  yaw: sceneValues([-0.4, -0.63, 0.28, -0.22]),
+  pitch: sceneValues([-0.29, -0.43, -0.15, -0.2]),
+  separation: sceneValues([0.33, 1.35, 0.25, 0.45]),
+};
+
+// All labels, highlights, connectors and hit targets share this strip in texture space.
+const strip = { x: 15, y: 176, width: 690, height: 80 };
+const cellWidth = strip.width / profileNames.length;
+const profiles = profileNames.map((label, index) => {
+  const left = strip.x + index * cellWidth;
+  const center = left + cellWidth / 2;
+  return { label, left, center, pin: center - label.length * 7.5 - 14 };
+});
 const planeNames = ["ELF header", ".text", ".rodata", ".data"];
 const stopRows = [2, 5];
 const decoderSteps = [0, 1, 2, 3, 4, 5, 2, 3, 4, 5, 2, 3, 4, 5, 6];
@@ -28,7 +45,7 @@ const initialFrame: ElfFrame = {
   pointerX: 0,
   pointerY: 0,
   reduced: false,
-  selected: [0, 0, 0, 0],
+  selected: initialSelection(),
 };
 
 function clamp(value: number, minimum = 0, maximum = 1) {
@@ -79,8 +96,8 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
   let footerHeight = 65;
   let copyTop = 320;
   let copyRight = 0;
-  let copyTops = [320, 320, 320, 320];
-  let copyRights = [0, 0, 0, 0];
+  let copyTops = SECTION_IDS.map(() => 320);
+  let copyRights = SECTION_IDS.map(() => 0);
   let compactTrace = false;
   let pixelRatio = 1;
   const mono = typeface;
@@ -88,7 +105,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
   let recordTop = 0;
   let recordRight = 0;
   let activeStage = 0;
-  let selection = [0, 0, 0, 0];
+  let selection = initialSelection();
   let flightStartedAt = -1;
   let lineFlight = 1;
   let projectFocus = [1, 0, 0];
@@ -116,7 +133,16 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
   // Rasterize large soft shadows once. Repainting their blur on every frame
   // makes Canvas rendering expensive even when the JavaScript work is small.
   const planeGlow = createRectangleGlow(720, 400, "#0abab529", "#061714f2");
-  const profileGlow = createRectangleGlow(210, 70, "#0abab5", "#0abab53d");
+  const profileLight = createTexture();
+  profileLight.width = cellWidth;
+  profileLight.height = strip.height;
+  const beam = profileLight.getContext("2d")!;
+  const tint = beam.createLinearGradient(0, 0, cellWidth, 0);
+  tint.addColorStop(0, "#0abab500");
+  tint.addColorStop(0.5, "#0abab54d");
+  tint.addColorStop(1, "#0abab500");
+  beam.fillStyle = tint;
+  beam.fillRect(0, 0, cellWidth, strip.height);
   const materialGlow = createRectangleGlow(720, 400, "#0abab5", "#0abab508", "#9cf5e6a8");
 
   function createPointGlow(radius: number, ring = false) {
@@ -206,10 +232,12 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
         }
         if (plane === 2) {
           ink.fillStyle = "#082a22";
-          ink.fillRect(15, 176, 690, 80);
+          ink.fillRect(strip.x, strip.y, strip.width, strip.height);
           ink.fillStyle = "#a2f2de";
           ink.font = `400 25px ${mono}`;
-          profileNames.forEach((name, index) => ink.fillText(name, 30 + index * 215, 225));
+          ink.textAlign = "center";
+          ink.textBaseline = "middle";
+          profiles.forEach(({ label, center }) => ink.fillText(label, center, strip.y + strip.height / 2));
         }
         if (plane === 3) {
           ink.fillStyle = "#092a23";
@@ -232,16 +260,16 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     const regionTop = headerBottom + (mobile ? 14 : 24);
     const regionBottom = mobile ? copyTop - 18 : height - footerHeight - 40;
     const availableHeight = Math.max(80, regionBottom - regionTop);
-    const verticalExtent = interpolate([4.3, 6.2, 4.1, 4.1], frame.phase);
-    const horizontalScale = mobile ? width / 8.65 : width / interpolate([13, 13, 14, 15], frame.phase);
+    const verticalExtent = interpolate(cameraStops.extent, frame.phase);
+    const horizontalScale = mobile ? width / 8.65 : width / interpolate(cameraStops.span, frame.phase);
     const scale = Math.min(horizontalScale, availableHeight / verticalExtent, mobile ? 52 : 104);
     const preferredCenter = mobile ? Math.min(258, Math.max(205, height * 0.34)) : height * interpolate(sceneCenterY, frame.phase);
     const halfExtent = scale * verticalExtent / 2;
     const arrival = smooth((world.arrival - 0.1) / 0.9);
     return {
-      yaw: interpolate([-0.4, -0.63, 0.28, -0.22], frame.phase) + frame.pointerX * 0.085 + (1 - arrival) * 0.2 + velocity * 0.04,
-      pitch: interpolate([-0.29, -0.43, -0.15, -0.2], frame.phase) + frame.pointerY * 0.055 - (1 - arrival) * 0.12 + energy * 0.025,
-      separation: interpolate([0.33, 1.35, 0.25, 0.45], frame.phase) * (1 + energy * 0.12),
+      yaw: interpolate(cameraStops.yaw, frame.phase) + frame.pointerX * 0.085 + (1 - arrival) * 0.2 + velocity * 0.04,
+      pitch: interpolate(cameraStops.pitch, frame.phase) + frame.pointerY * 0.055 - (1 - arrival) * 0.12 + energy * 0.025,
+      separation: interpolate(cameraStops.separation, frame.phase) * (1 + energy * 0.12),
       cx: mix(world.focusX, width * (mobile ? 0.5 : interpolate(sceneCenterX, frame.phase)), arrival),
       cy: mix(world.focusY, clamp(preferredCenter, regionTop + halfExtent, regionBottom - halfExtent), arrival),
       scale: scale * (0.14 + 0.86 * arrival) * (1 - energy * 0.07),
@@ -302,8 +330,8 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
 
   function focusWeight(index: number) {
     const profile = index === 2 ? 1 - smooth(frame.phase) : 0;
-    const material = index > 0 ? projectFocus[index - 1] * smooth(1 - Math.abs(frame.phase - 1)) : 0;
-    const execution = index === 1 ? smooth(1 - Math.abs(frame.phase - 2)) : 0;
+    const material = PROJECTS >= 0 && index > 0 ? projectFocus[index - 1] * smooth(1 - Math.abs(frame.phase - PROJECTS)) : 0;
+    const execution = index === 1 ? smooth(1 - Math.abs(frame.phase - ARTICLES)) : 0;
     return clamp(profile + material + execution);
   }
 
@@ -313,7 +341,8 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
   }
 
   function planeOffset(index: number) {
-    return (index - 1.5) * 0.13 * smooth(1 - Math.abs(frame.phase - 1));
+    if (PROJECTS < 0) return 0;
+    return (index - 1.5) * 0.13 * smooth(1 - Math.abs(frame.phase - PROJECTS));
   }
 
   function planeCorners(index: number, view: Camera): Point[] {
@@ -322,13 +351,18 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     return [[-3 + x, -1.66, z], [3 + x, -1.66, z], [3 + x, 1.66, z], [-3 + x, 1.66, z]];
   }
 
+  function profilePoint(x: number, y: number, view: Camera): Point {
+    return [-3 + planeOffset(2) + x * 6 / 720, -1.66 + y * 3.32 / 400, planeZ(2, view)];
+  }
+
   function profileCorners(index: number, view: Camera): Point[] {
-    const left = -3 + planeOffset(2) + (22 + index * 215) / 720 * 6;
-    const right = left + 210 / 720 * 6;
-    const top = -1.66 + 181 / 400 * 3.32;
-    const bottom = top + 70 / 400 * 3.32;
-    const z = planeZ(2, view);
-    return [[left, top, z], [right, top, z], [right, bottom, z], [left, bottom, z]];
+    const left = profiles[index].left;
+    const right = left + cellWidth;
+    const bottom = strip.y + strip.height;
+    return [
+      profilePoint(left, strip.y, view), profilePoint(right, strip.y, view),
+      profilePoint(right, bottom, view), profilePoint(left, bottom, view),
+    ];
   }
 
   function traceMarkers(view: Camera) {
@@ -358,7 +392,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
         return { x: point.x - targetWidth / 2, y: point.y - targetHeight / 2, width: targetWidth, height: targetHeight, point };
       });
     }
-    if (stage === 1) {
+    if (stage === PROJECTS) {
       const mobile = width < 760;
       const targetWidth = mobile ? Math.min(96, (width - 48) / 3) : 98;
       const gap = mobile ? 8 : 14;
@@ -370,7 +404,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
         point: project([-2.65 + planeOffset(index + 1), -1.45, planeZ(index + 1, view)], view),
       }));
     }
-    if (stage === 2) {
+    if (stage === ARTICLES) {
       return traceMarkers(view).map((point) => ({
         x: point.x - 22, y: point.hitY - 22, width: 44, height: 44,
         point: { x: point.x, y: point.y, z: 0 },
@@ -385,7 +419,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     const available = objectVisibility > 0.6 && Math.abs(frame.phase - stage) < 0.14 && (frame.intro ?? 1) >= 0.995;
     targets = available ? hitTargets(view, stage) : [];
     if (targets.length === 0) return;
-    if (stage === 1) {
+    if (stage === PROJECTS) {
       drawing.save();
       targets.forEach((target, index) => {
         drawing.beginPath();
@@ -397,19 +431,14 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
       });
       drawing.restore();
     }
-    if (preview < 0 || !targets[preview]) return;
+    if (stage === 0 || preview < 0 || !targets[preview]) return;
     drawing.save();
-    if (stage === 0) {
-      const corners = profileCorners(preview, view);
-      drawRectangleGlow(corners, view, profileGlow);
-      polygon(corners, view, "#0abab525");
-    }
-    if (stage === 1) {
+    if (stage === PROJECTS) {
       const corners = planeCorners(preview + 1, view);
       drawRectangleGlow(corners, view, materialGlow);
       polygon(corners, view, "#0abab508", "#9cf5e6a8");
     }
-    if (stage === 2) {
+    if (stage === ARTICLES) {
       const target = targets[preview];
       drawPointGlow(target.point.x, target.point.y, ringGlow);
       drawing.beginPath();
@@ -448,15 +477,26 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
         drawing.drawImage(textures[plane.index], -padding, -padding);
       }
       if (plane.index === 2) {
-        const index = selection[0];
-        drawing.fillStyle = "#0abab526";
-        drawing.fillRect(22 + index * 215, 181, 210, 70);
+        // Paint once in the plate's own transform, including during pointer motion.
+        const hovered = activeStage === 0 && preview >= 0 && Boolean(profiles[preview]);
+        const active = profiles[selection[0]];
+        const highlight = hovered ? profiles[preview] : active;
+        drawing.drawImage(profileLight, highlight.left, strip.y);
         drawing.fillStyle = "#9cf5e6";
-        drawing.fillRect(22 + index * 215, 198, 2, 36);
+        drawing.beginPath();
+        drawing.arc(active.pin, strip.y + strip.height / 2, 3.2, 0, Math.PI * 2);
+        drawing.fill();
+        if (hovered) {
+          drawing.fillStyle = "#e1fff7";
+          drawing.textAlign = "center";
+          drawing.textBaseline = "middle";
+          drawing.font = '400 25px ' + mono;
+          drawing.fillText(highlight.label, highlight.center, strip.y + strip.height / 2);
+        }
       }
       if (plane.index === 1) {
-        const traceOpacity = smooth(1 - Math.abs(frame.phase - 2));
-        const row = stopRows[selection[2]];
+        const traceOpacity = smooth(1 - Math.abs(frame.phase - ARTICLES));
+        const row = stopRows[selection[ARTICLES]];
         drawing.save();
         drawing.globalAlpha *= traceOpacity;
         drawing.fillStyle = "#0abab536";
@@ -464,7 +504,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
         drawing.fillStyle = "#9cf5e6";
         drawing.fillRect(18, 94 + row * 35, 3, 34);
         drawing.restore();
-        const cycle = frame.reduced || frame.phase >= 1.5 ? -1 : (frame.time % 8) / 0.38;
+        const cycle = frame.reduced || frame.phase >= ARTICLES - 0.5 ? -1 : (frame.time % 8) / 0.38;
         if (cycle >= 0 && cycle < decoderSteps.length) {
           const activeRow = decoderSteps[Math.floor(cycle)];
           drawing.fillStyle = "#0abab51e";
@@ -473,7 +513,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
           drawing.fillRect(20, 95 + activeRow * 35, 2, 32);
         }
       }
-      if (!frame.reduced && frame.phase < 1.5) {
+      if (!frame.reduced && frame.phase < ARTICLES - 0.5) {
         const cycle = frame.time % 7;
         if (cycle < 4.8) {
           const beam = -100 + cycle / 4.8 * 920;
@@ -501,7 +541,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
   function drawMaterialLabel(view: Camera, opacity: number) {
     drawing.save();
     drawing.globalAlpha *= opacity;
-    const index = selection[1];
+    const index = selection[PROJECTS];
     const z = planeZ(index + 1, view);
     const x = planeOffset(index + 1);
     const end: Point = [3.4 + x, 0.7 - index * 0.6, z];
@@ -523,7 +563,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     drawing.save();
     drawing.globalAlpha *= opacity;
     const selected = selection[0];
-    const source = project([-2.5 + selected * 1.9, 0.05, planeZ(2, view)], view);
+    const source = project(profilePoint(profiles[selected].pin, strip.y + strip.height / 2, view), view);
     const end = { x: Math.min(recordRight + 8, width - 90), y: top + 6 };
     const controlA = { x: source.x - 90, y: source.y };
     const controlB = { x: end.x + 85, y: end.y };
@@ -555,7 +595,7 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     const z = planeZ(1, view);
     const offset = planeOffset(1);
     const rail = -3.22 + offset;
-    const selected = selection[2];
+    const selected = selection[ARTICLES];
     path([[rail, instructionY(0), z], [rail, instructionY(6), z]], view, "#4baf98");
     path([[2.95 + offset, instructionY(5), z], [3.25 + offset, instructionY(5), z], [3.25 + offset, instructionY(2), z], [2.95 + offset, instructionY(2), z]], view, "#0abab5");
     polygon([[3.04 + offset, instructionY(2) - 0.055, z], [2.94 + offset, instructionY(2), z], [3.04 + offset, instructionY(2) + 0.055, z]], view, "#9cf5e6");
@@ -601,25 +641,35 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     const z = -0.8;
     polygon([[-3, -1.32, z], [0.1, -1.32, z], [0.1, 1.3, z], [-3, 1.3, z]], view, "#061714f5", "#387d6e");
     polygon([[0.8, -1.32, -0.15], [3.35, -1.32, -0.15], [3.35, 1.3, -0.15], [0.8, 1.3, -0.15]], view, "#061714f5", "#387d6e");
-    polygon([[-2.9, -0.12, z], [0, -0.12, z], [0, 0.44, z], [-2.9, 0.44, z]], view, "#0abab52a");
-    path([[-0.05, 0.16, z], [0.8, 0.16, -0.15], [1.05, 0.16, -0.15]], view, "#9cf5e6");
-    drawing.font = `400 ${width < 760 ? 11 : 14}px ${mono}`;
+    const textSize = Math.min(width < 760 ? 11 : 14, Math.max(8, view.scale * 0.32));
+    drawing.font = '400 ' + textSize + 'px ' + mono;
     drawing.fillStyle = "#9cf5e6";
     const origin = project([-2.78, -0.88, z], view);
     const got = project([1, -0.88, -0.15], view);
     drawing.fillText(".dynsym", origin.x, origin.y);
     drawing.fillText(".got", got.x, got.y);
-    const symbol = project([-2.75, 0.16, z], view);
-    const binding = project([1.05, 0.16, -0.15], view);
-    drawing.fillStyle = "#d0fff1";
-    drawing.fillText("GitHub", symbol.x, symbol.y + 4);
-    drawing.fillText("@etoq", binding.x + 7, binding.y + 4);
-    const t = smooth(lineFlight);
-    const point = project([mix(-0.05, 1.05, t), 0.16, mix(z, -0.15, t)], view);
-    drawPointGlow(point.x, point.y, flightGlow);
-    drawing.beginPath();
-    drawing.arc(point.x, point.y, 2.5, 0, Math.PI * 2);
-    drawing.fill();
+    const selected = selection[CONTACT];
+    drawing.textBaseline = "middle";
+    for (let i = 0; i < 2; i++) {
+      const y = -0.2 + i * 0.82;
+      const active = selected === i;
+      if (active) {
+        polygon([[-2.9, y - 0.28, z], [0, y - 0.28, z], [0, y + 0.28, z], [-2.9, y + 0.28, z]], view, "#0abab52a");
+      }
+      path([[-0.05, y, z], [0.8, y, -0.15], [1.05, y, -0.15]], view, active ? "#9cf5e6" : "#35796f");
+      const symbol = project([-2.75, y, z], view);
+      const binding = project([1.05, y, -0.15], view);
+      drawing.fillStyle = active ? "#d0fff1" : "#81bcae";
+      drawing.fillText(i === 0 ? "GitHub" : "email", symbol.x, symbol.y);
+      drawing.fillText(i === 0 ? "@etoq" : "proton.me", binding.x + 6, binding.y, view.scale * 2 - 5);
+      if (!active) continue;
+      const t = smooth(lineFlight);
+      const point = project([mix(-0.05, 1.05, t), y, mix(z, -0.15, t)], view);
+      drawPointGlow(point.x, point.y, flightGlow);
+      drawing.beginPath();
+      drawing.arc(point.x, point.y, 2.5, 0, Math.PI * 2);
+      drawing.fill();
+    }
     drawing.restore();
   }
 
@@ -646,17 +696,17 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     drawing.globalAlpha = 0.078 + energy * 0.16;
     drawing.drawImage(halo, view.cx - radius, view.cy - radius, radius * 2, radius * 2);
     drawing.globalAlpha = 1;
-    const traceOpacity = smooth(1 - Math.abs(frame.phase - 2));
-    const symbolOpacity = smooth(1 - Math.abs(frame.phase - 3));
+    const traceOpacity = smooth(1 - Math.abs(frame.phase - ARTICLES));
+    const symbolOpacity = smooth(1 - Math.abs(frame.phase - CONTACT));
     drawing.save();
     drawing.globalAlpha = objectVisibility;
     if (objectVisibility > 0) drawPlanes(view, 1 - symbolOpacity * 0.82);
-    if (objectVisibility > 0 && frame.phase > 0 && frame.phase < 2) drawMaterialLabel(view, smooth(1 - Math.abs(frame.phase - 1)));
+    if (PROJECTS >= 0 && objectVisibility > 0 && frame.phase > 0 && frame.phase < ARTICLES) drawMaterialLabel(view, smooth(1 - Math.abs(frame.phase - PROJECTS)));
     if (objectVisibility > 0 && traceOpacity > 0) drawTrace(view, traceOpacity);
     if (objectVisibility > 0 && symbolOpacity > 0) drawSymbols(view, symbolOpacity);
     drawing.restore();
     if (width >= 760) {
-      const rightCopy = smooth(frame.phase - 2);
+      const rightCopy = smooth(frame.phase - ARTICLES);
       const shade = drawing.createLinearGradient(0, 0, width, 0);
       shade.addColorStop(0, `rgba(2, 7, 8, ${0.92 * (1 - rightCopy)})`);
       shade.addColorStop(0.34, `rgba(2, 7, 8, ${0.69 * (1 - rightCopy)})`);
@@ -701,17 +751,17 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     if (request.geometry) resize(request.geometry);
     ({ locale, preview } = request);
     const next = request.frame;
-    const nextStage = Math.round(clamp(next.phase, 0, 3));
-    const nextSelection = [0, 1, 2, 3].map((index) => clamp(Math.round(next.selected[index] ?? 0), 0, index < 2 ? 2 : 1));
+    const nextStage = Math.round(clamp(next.phase, 0, CONTACT));
+    const nextSelection = selection.map((_, index) => clamp(Math.round(next.selected[index] ?? 0), 0, index < ARTICLES ? 2 : 1));
     const changed = nextSelection.some((value, index) => value !== selection[index]);
     if (nextStage !== activeStage || changed) flightStartedAt = next.time;
-    if (nextSelection[1] !== selection[1]) {
-      const target = [0, 1, 2].map((index) => Number(index === nextSelection[1]));
+    if (PROJECTS >= 0 && nextSelection[PROJECTS] !== selection[PROJECTS]) {
+      const target = [0, 1, 2].map((index) => Number(index === nextSelection[PROJECTS]));
       focusTransition = { from: [...projectFocus], to: target, startedAt: next.time };
     }
     selection = nextSelection;
     activeStage = nextStage;
-    frame = { ...next, phase: clamp(next.phase, 0, 3) };
+    frame = { ...next, phase: clamp(next.phase, 0, CONTACT) };
     lineFlight = next.reduced || flightStartedAt < 0 ? 1 : clamp((next.time - flightStartedAt) / 0.9);
     if (focusTransition) {
       const transition = focusTransition;

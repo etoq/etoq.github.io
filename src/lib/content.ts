@@ -1,37 +1,33 @@
+import { sceneValues } from "./sections";
+
 export type Locale = "ru" | "en";
 
+export const contactEmail = "eto.sample@proton.me";
 export const profileUrl = "https://github.com/etoq";
 
 export const content = {
   ru: {
     metadata: {
-      title: "eto — Malware analysis & Linux reverse engineering",
-      description: "Личное портфолио eto. Изучаю Linux reverse engineering, участвую в CTF. Публикую отчёты по статическому и динамическому анализу Rekoobe.",
+      title: "eto - malware research & Linux reverse engineering",
+      description: "я eto, ресерчер. реверсю бинарники под linux, разбираю малварь и пишу об этом здесь.",
     },
     navigation: { about: "Обо мне", learning: "Направления", projects: "Проекты", articles: "Статьи", contact: "Контакты" },
     skip: "Перейти к содержанию",
     language: "EN — Switch to English",
-    intro: "Я eto. Учусь анализировать вредоносный код, разбирать Linux-программы и проверять свои выводы. Участвую в CTF.",
     console: { learning: "изучаю", ctf: "участвую" },
     decoded: "Декодированные байты",
     remaining: "байтов осталось",
     motionDescription: "Три байта декодируются с помощью XOR в ник eto. Иллюстрация преобразования данных.",
-    heroNote: "От байтов к поведению программы.",
-    heroNoteBody: "Изучаю malware analysis с фокусом на Linux и reverse engineering.",
     about: {
       title: "Обо мне",
-      paragraphs: [
-        "Я eto, начинающий исследователь. Изучаю malware analysis и reverse engineering с фокусом на Linux, участвую в CTF.",
-        "Разбираюсь, как инструкции, память и системные вызовы связаны с поведением программы. Учусь проверять предположения по коду и наблюдениям.",
-      ],
-      practice: "Самостоятельно использую команды Linux, знаю синтаксис Python и C. В учебных разборах пробовал Ghidra, strace и tcpdump, в том числе с подсказками.",
+      practice: "из инструментов пробовал ghidra, strace и tcpdump. код читаю на си и питоне.",
     },
     learning: {
       title: "Что изучаю",
       items: [
-        { title: "Malware analysis", description: "Учусь понимать вредоносный код, преобразования данных и поведение программы." },
-        { title: "Linux reverse engineering", description: "Разбираюсь в инструкциях, ELF, памяти, процессах и системных вызовах Linux." },
-        { title: "CTF", description: "Участвую в соревнованиях и применяю знания к практическим задачам." },
+        { title: "Malware analysis", description: "разбираю малварь под linux. про rekoobe уже написал две статьи." },
+        { title: "Linux reverse engineering", description: "смотрю, как устроен elf и что с ним происходит при запуске." },
+        { title: "CTF", description: "играю с командой. больше всего интересуют таски на реверс." },
       ],
       visualTitle: "Смотрю глубже в код.",
       visualDescription: "Инструкции, константы, данные. Изучаю, как устроены исполняемые файлы Linux.",
@@ -40,6 +36,7 @@ export const content = {
     projects: "Проекты",
     articles: "Статьи",
     contact: "Контакты",
+    email: "Почта",
     date: "14 декабря 2026",
     minutes: "мин",
     top: "Наверх",
@@ -47,33 +44,26 @@ export const content = {
   },
   en: {
     metadata: {
-      title: "eto — Malware analysis & Linux reverse engineering",
-      description: "eto’s personal portfolio. Learning malware analysis, Linux and reverse engineering, and taking part in CTFs.",
+      title: "eto - malware research & Linux reverse engineering",
+      description: "I’m eto, a researcher. I reverse Linux binaries, analyze malware and write about it here.",
     },
     navigation: { about: "About", learning: "Focus", projects: "Projects", articles: "Articles", contact: "Contact" },
     skip: "Skip to content",
     language: "RU — Переключить на русский",
-    intro: "I’m eto. I’m learning to analyze malware, reverse Linux programs and test my findings. I take part in CTFs.",
     console: { learning: "learning", ctf: "taking part" },
     decoded: "Decoded bytes",
     remaining: "bytes remaining",
     motionDescription: "Three bytes are XOR-decoded into the nickname eto. An illustration of data transformation.",
-    heroNote: "From bytes to program behavior.",
-    heroNoteBody: "Learning malware analysis with a focus on Linux and reverse engineering.",
     about: {
       title: "About me",
-      paragraphs: [
-        "I’m eto, an aspiring researcher. I’m learning malware analysis and reverse engineering with a focus on Linux, and I take part in CTFs.",
-        "I’m exploring how instructions, memory and system calls relate to program behavior, and learning to test assumptions against code and observations.",
-      ],
-      practice: "I use Linux commands independently and know Python and C syntax. I’ve tried Ghidra, strace and tcpdump in learning exercises, sometimes with guidance.",
+      practice: "I’ve used Ghidra, strace and tcpdump. I read C and Python.",
     },
     learning: {
       title: "What I’m learning",
       items: [
-        { title: "Malware analysis", description: "Learning to understand malware, data transformations and program behavior." },
-        { title: "Linux reverse engineering", description: "Exploring instructions, ELF, memory, processes and Linux system calls." },
-        { title: "CTF", description: "Taking part in competitions and applying what I learn to practical challenges." },
+        { title: "Malware analysis", description: "I analyze Linux malware. I’ve written two articles about Rekoobe." },
+        { title: "Linux reverse engineering", description: "I’m looking at how ELF files work and what happens when they run." },
+        { title: "CTF", description: "I play on a team. I’m mostly into reversing challenges." },
       ],
       visualTitle: "Looking deeper into code.",
       visualDescription: "Instructions, constants, data. Exploring the structure of Linux executables.",
@@ -82,6 +72,7 @@ export const content = {
     projects: "Projects",
     articles: "Articles",
     contact: "Contact",
+    email: "Email",
     date: "14 December 2026",
     minutes: "min",
     top: "Back to top",
@@ -93,26 +84,26 @@ export type PageContent = (typeof content)[Locale];
 
 export const elfContent = {
   ru: {
-    intro: "Я начинающий исследователь malware analysis и Linux reverse engineering.",
+    intro: "я ресерчер. реверсю бинарники под linux, разбираю малварь и пишу об этом здесь.",
     journal: [
-      { title: "Изучаю Linux", body: "Самостоятельно использую команды Linux, знаю синтаксис Python и C. Разбираюсь в ELF, памяти и процессах." },
-      { title: "Проверяю поведение программы", body: "Учусь связывать инструкции и преобразования данных с поведением программы. Проверяю предположения по коду и наблюдениям." },
-      { title: "Участвую в CTF", body: "Применяю знания к практическим задачам. Часть разбираю с подсказками." },
+      { title: "что происходит до main", body: "вроде просто запустил бинарь. а как он попал в память и кто вообще вызвал main? вот в этом и разбираюсь." },
+      { title: "как я реверсю", body: "сначала смотрю код в ghidra и прикидываю, что делает бинарь. потом запускаю и проверяю, так ли я все понял." },
+      { title: "играю в ctf", body: "беру таски на реверс. дают бинарь и все, дальше сам разбирайся, что он от тебя хочет." },
     ],
-    operations: ["strings / .rodata", "sample / материалы исследования", "trace / rekoobe", ".dynsym / связь"],
+    operations: sceneValues(["strings / .rodata", "sample / материалы исследования", "trace / rekoobe", ".dynsym / связь"]),
     sampleLabel: "Схема ELF64 / x86-64",
     choose: "Выбрать запись",
-    console: "Что изучаю",
+    console: "что изучаю",
     consoleHint: "Направления моей практики",
   },
   en: {
-    intro: "I’m an aspiring malware analysis and Linux reverse engineering researcher.",
+    intro: "I’m a researcher. I reverse Linux binaries, analyze malware and write about it here.",
     journal: [
-      { title: "Exploring Linux", body: "I use Linux commands independently and know Python and C syntax. I’m exploring ELF, memory and processes." },
-      { title: "Tracing program behavior", body: "I’m learning to connect instructions and data transformations to program behavior, testing assumptions against code and observations." },
-      { title: "Taking part in CTFs", body: "I apply what I learn to practical challenges. I work through some of them with guidance." },
+      { title: "Before main", body: "I run a binary. How did it get into memory, and who called main? That’s what I’m digging into." },
+      { title: "How I reverse a binary", body: "I start in Ghidra and work out what I think the binary does. Then I run it to see if I got it right." },
+      { title: "Playing CTFs", body: "I take on reversing challenges. They give you a binary and that’s it. You have to figure out what it wants." },
     ],
-    operations: ["strings / .rodata", "sample / research materials", "trace / rekoobe", ".dynsym / contact"],
+    operations: sceneValues(["strings / .rodata", "sample / research materials", "trace / rekoobe", ".dynsym / contact"]),
     sampleLabel: "Schematic ELF64 / x86-64",
     choose: "Choose an entry",
     console: "What I’m learning",

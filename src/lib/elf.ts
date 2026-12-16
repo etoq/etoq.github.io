@@ -1,7 +1,9 @@
+import { sceneValues } from "./sections";
+
 export type GraphicsQuality = "full" | "lite";
 export const ELF_INTRO_DURATION = 1800;
-export const sceneCenterX = [0.68, 0.70, 0.72, 0.29] as const;
-export const sceneCenterY = [0.48, 0.44, 0.58, 0.46] as const;
+export const sceneCenterX = sceneValues([0.68, 0.70, 0.72, 0.29]);
+export const sceneCenterY = sceneValues([0.48, 0.44, 0.58, 0.46]);
 
 export type ElfFrame = {
   phase: number;
