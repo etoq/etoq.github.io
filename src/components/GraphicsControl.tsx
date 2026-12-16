@@ -8,7 +8,7 @@ import "./graphics-control.css";
 const storageKey = "eto.graphicsQuality";
 
 function savedQuality(value: string | null): GraphicsQuality {
-  return value === "lite" ? "lite" : "full";
+  return value === "lite" || value === "paused" ? value : "full";
 }
 
 export default function GraphicsControl({ locale, onChange }: {
@@ -18,9 +18,11 @@ export default function GraphicsControl({ locale, onChange }: {
   const [quality, setQuality] = useState<GraphicsQuality>("full");
   const [hydrated, setHydrated] = useState(false);
   const label = locale === "ru" ? "Графика" : "Graphics";
-  const value = locale === "ru"
-    ? quality === "lite" ? "Лёгкая" : "Полная"
-    : quality === "lite" ? "Lite" : "Full";
+  const values = locale === "ru"
+    ? { full: "Полная", lite: "Легкая", paused: "Пауза" }
+    : { full: "Full", lite: "Lite", paused: "Paused" };
+  const next = quality === "full" ? "lite" : quality === "lite" ? "paused" : "full";
+  const hint = locale === "ru" ? `Переключить на «${values[next]}»` : `Switch to ${values[next]}`;
 
   useEffect(() => {
     let restored: GraphicsQuality = "full";
@@ -45,7 +47,6 @@ export default function GraphicsControl({ locale, onChange }: {
   }, [onChange]);
 
   function toggleQuality() {
-    const next = quality === "full" ? "lite" : "full";
     setQuality(next);
     onChange(next);
     try {
@@ -61,12 +62,12 @@ export default function GraphicsControl({ locale, onChange }: {
       type="button"
       data-ready={hydrated}
       disabled={!hydrated}
-      aria-label={locale === "ru" ? "Лёгкая графика" : "Lite graphics"}
-      aria-pressed={quality === "lite"}
+      aria-label={`${label} ${values[quality]}. ${hint}`}
+      title={hint}
       onClick={toggleQuality}
     >
       <span className="graphics-control-label">{label}</span>
-      <span className="graphics-control-value" aria-hidden="true">{value}</span>
+      <span className="graphics-control-value" aria-hidden="true">{values[quality]}</span>
     </button>
   );
 }

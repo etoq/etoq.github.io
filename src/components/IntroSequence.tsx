@@ -37,7 +37,8 @@ export default function IntroSequence() {
     const savedPosition = Number(new URLSearchParams(location.search).get("p")) > 0;
     let played = false;
     try {
-      played = sessionStorage.getItem("eto.intro") === "shown" || localStorage.getItem("eto.graphicsQuality") === "lite";
+      const quality = localStorage.getItem("eto.graphicsQuality");
+      played = sessionStorage.getItem("eto.intro") === "shown" || quality === "lite" || quality === "paused";
     } catch { /* Storage is optional. */ }
     const eligible = !played && aboutEntry && !savedPosition && scrollY <= 32 && !motionQuery.matches
       && !document.hidden && navigation?.type !== "back_forward";

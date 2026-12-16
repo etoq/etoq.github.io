@@ -17,7 +17,7 @@
 
 .graphics-control:disabled { cursor: auto; }
 .graphics-control-value { color: var(--text); }
-.graphics-control[aria-pressed="true"] .graphics-control-value { color: var(--light); }
+.portfolio:not([data-graphics="full"]) .graphics-control-value { color: var(--light); }
 .graphics-control:hover .graphics-control-label { color: var(--light); }
 
 @media (max-width: 759px) {

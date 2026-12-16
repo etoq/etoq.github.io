@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { articlePath, content, type Locale, type Report } from "./content";
+import { articlePath, content, homeCover, type Locale, type Report } from "./content";
 import { absoluteUrl, localPath } from "./config";
 
 export function pageMetadata(locale: Locale, report?: Report): Metadata {
-  const copy = report ? { title: report.ru.title + " — eto", description: report.ru.summary } : content[locale].metadata;
-  const cover = report ? `/rekoobe/${report.slug}.jpg` : "/og.png";
+  const copy = report ? { title: report.ru.title + " - eto", description: report.ru.summary } : content[locale].metadata;
+  const cover = report ? `/rekoobe/${report.slug}.jpg` : homeCover(locale);
   const path = report ? articlePath(report) : locale === "ru" ? "/" : "/en/";
   return {
     title: copy.title,

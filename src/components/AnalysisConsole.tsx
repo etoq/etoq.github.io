@@ -36,9 +36,6 @@ export default function AnalysisConsole({ copy }: { copy: PageContent }) {
                 <strong>{item.title}</strong>
                 <p>{item.description}</p>
               </div>
-              <span className="console-state">
-                {item.title === "CTF" ? copy.console.ctf : copy.console.learning}
-              </span>
             </li>
           ))}
         </ul>

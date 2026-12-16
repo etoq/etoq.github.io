@@ -24,10 +24,16 @@ export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: num
   );
 }
 
-export function ReportMeta({ report, locale }: { report: Report; locale: Locale }) {
+export function ReportMeta({ report, locale, inSeries = false }: {
+  report: Report;
+  locale: Locale;
+  inSeries?: boolean;
+}) {
   return (
     <div className="report-meta">
-      <time dateTime="2026-12-14">{content[locale].date}</time>
+      {inSeries
+        ? <span>{content[locale].part} {report.part}</span>
+        : <time dateTime="2026-12-14">{content[locale].date}</time>}
       <span className="reading-time">
         <Icon name="time" size={16} />
         {report.minutes} {content[locale].minutes}

@@ -30,6 +30,9 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     let active = -1;
     let pinned = false;
     let focusOnArrival = -1;
+    let beforeConsole = 0;
+    let consoleClick = false;
+    const isStill = () => reduced.matches || root.dataset.graphics === "paused";
     let frameId = 0;
     let phase = -1;
     let lastFrame = 0;
@@ -77,9 +80,18 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       return index + clamp(1 - remaining / Math.max(1, Math.min(distance, innerHeight)));
     }
 
-    // The title passes to the next chapter at the midpoint of the CSS dissolve.
+    // The text, navigation and camera change subjects halfway through a viewport.
     function activeSection(camera: number) {
-      return pinned ? Math.floor(camera + 0.14) : Math.round(camera);
+      return Math.round(camera);
+    }
+
+    // Keep the full flight through the assembly listings. Settle the camera
+    // after a partial swipe so no resting view loses its interactive targets.
+    function flightTarget(camera: number, stage: number, now: number) {
+      const from = Math.floor(camera);
+      const travel = from + clamp((camera - from - 0.18) / 0.64);
+      const settle = clamp((now - lastScroll - 90) / 125);
+      return travel + (stage - travel) * settle;
     }
 
     function snapshot(): SceneState {
@@ -124,7 +136,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       const camera = cameraPhase(position());
       const stage = activeSection(camera);
       const lite = root.dataset.graphics === "lite";
-      const still = reduced.matches;
+      const still = isStill();
       const delta = lastFrame ? clamp((now - lastFrame) / 1000, 0, 0.1) : 1 / 60;
       lastFrame = now;
       elapsed += delta;
@@ -155,14 +167,15 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       x += (targetX - x) * response;
       y += (targetY - y) * response;
       if (still || lite) x = y = targetX = targetY = 0;
-      if (still) phase = stage;
-      else if (phase < 0 || Math.abs(camera - phase) < 0.0001) phase = camera;
-      else phase += (camera - phase) * (1 - Math.exp(-delta * (12 - energy * 4)));
+      const target = pinned ? flightTarget(camera, stage, now) : camera;
+      if (still || phase < 0) phase = stage;
+      else if (Math.abs(target - phase) < 0.0001) phase = target;
+      else phase += (target - phase) * (1 - Math.exp(-delta * 18));
       const intro = !still && root.dataset.introState === "playing"
         ? clamp((now - Number(root.dataset.introStarted)) / ELF_INTRO_DURATION) : 1;
       const detail: ElfFrame = {
         phase, time: elapsed, pointerX: x, pointerY: y, reduced: still,
-        selected, quality: lite ? "lite" : "full", velocity, energy, intro,
+        selected, quality: root.dataset.graphics === "paused" ? "paused" : lite ? "lite" : "full", velocity, energy, intro,
         recordPan: pinned ? Math.min(scrollY, Math.max(0, starts[1] - innerHeight)) : scrollY,
       };
       dispatchEvent(new CustomEvent<ElfFrame>(ELF_FRAME_EVENT, { detail }));
@@ -193,8 +206,17 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       writeState(state);
       writeState({ ...state, section: index, progress: index }, true);
       navigating = true;
-      scrollTo({ top: starts[index], behavior: reduced.matches ? "instant" : "smooth" });
+      scrollTo({ top: starts[index], behavior: isStill() ? "instant" : "smooth" });
       scheduleUrl();
+    }
+
+    function showConsole(instant = false) {
+      if (!panel) return;
+      const container = panel.closest<HTMLElement>(".scene-panel")!;
+      const top = panel.getBoundingClientRect().top - container.getBoundingClientRect().top;
+      const inset = parseFloat(getComputedStyle(container).paddingTop);
+      const available = Math.max(0, starts[1] - innerHeight);
+      scrollTo({ top: clamp(top - inset - 2, 0, available), behavior: instant || isStill() ? "instant" : "smooth" });
     }
 
     function restore(state: SceneState) {
@@ -203,12 +225,14 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       previousUrl = location.href;
       historySection = state.section;
       navigating = true;
+      consoleClick = false;
       if (panel) panel.open = state.focus;
       onRestore(state);
       measure();
       const index = Math.min(scenes.length - 1, Math.floor(state.progress));
       const end = starts[index + 1] ?? limit;
       scrollTo({ top: starts[index] + (state.progress - index) * (end - starts[index]), behavior: "instant" });
+      if (state.focus && location.hash === "#learning") showConsole(true);
       onScroll();
       phase = -1;
       velocity = targetVelocity = 0;
@@ -222,6 +246,15 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       if (event.defaultPrevented || event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const link = (event.target as Element).closest("a");
       if (!(link instanceof HTMLAnchorElement)) return;
+      if (link.matches(".report-row, .elf-report-link, .articles-jump")) {
+        // Persist the clicked part even when touch navigation beats the URL debounce.
+        const state = snapshot();
+        const rows = Array.from(scenes[state.section].querySelectorAll<HTMLAnchorElement>(".report-row"));
+        const part = rows.findIndex(row => row.href === link.href);
+        if (part >= 0) state.selected[state.section] = part;
+        writeState(state);
+        return;
+      }
       if (link === language) {
         event.preventDefault();
         const state = snapshot();
@@ -229,7 +262,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
         const next: SceneState = { ...state, locale: state.locale === "ru" ? "en" : "ru" };
         writeState(next, true);
         restore(next);
-        if (!reduced.matches) {
+        if (!isStill()) {
           root.querySelectorAll(".scene-content, .site-header nav, .site-footer").forEach(element => {
             element.animate([{ opacity: 0.12 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
           });
@@ -258,7 +291,7 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
       if (delta) { event.preventDefault(); goTo(active + delta); }
     }, { signal });
     window.addEventListener("pointermove", event => {
-      if (!fine.matches || reduced.matches || root.dataset.graphics === "lite" || event.pointerType === "touch") return;
+      if (!fine.matches || isStill() || root.dataset.graphics === "lite" || event.pointerType === "touch") return;
       targetX = clamp(event.clientX / innerWidth * 2 - 1, -1, 1);
       targetY = clamp(event.clientY / innerHeight * 2 - 1, -1, 1);
       requestFrame();
@@ -274,7 +307,19 @@ export default function MotionController({ onRestore }: { onRestore: (state: Sce
     window.addEventListener("resize", measure, { signal, passive: true });
     window.addEventListener("popstate", onHistory, { signal });
     window.addEventListener("hashchange", onHistory, { signal });
-    panel?.addEventListener("toggle", scheduleUrl, { signal });
+    panel?.querySelector("summary")?.addEventListener("click", () => {
+      consoleClick = true;
+      if (!panel.open) beforeConsole = scrollY;
+    }, { signal });
+    panel?.addEventListener("toggle", () => {
+      if (consoleClick) {
+        consoleClick = false;
+        measure();
+        if (panel.open) showConsole();
+        else scrollTo({ top: beforeConsole, behavior: isStill() ? "instant" : "smooth" });
+      }
+      scheduleUrl();
+    }, { signal });
     reduced.addEventListener("change", measure, { signal });
     const resize = new ResizeObserver(measure);
     scenes.forEach(scene => resize.observe(scene));

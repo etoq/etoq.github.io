@@ -77,6 +77,13 @@ export function Contents({ headings }: { headings: Heading[] }) {
   const [visible, setVisible] = useState(headings[0].id);
   const [atEnd, setAtEnd] = useState(false);
   const current = atEnd ? headings[headings.length - 1].id : visible;
+  const number = headings.findIndex(heading => heading.id === current) + 1;
+  const position = (
+    <span className="contents-position">
+      <span className="sr-only">Раздел {number} из {headings.length}</span>
+      <span aria-hidden="true">{number} / {headings.length}</span>
+    </span>
+  );
 
   useEffect(() => {
     const sections = document.querySelectorAll<HTMLElement>(".prose > section");
@@ -90,7 +97,9 @@ export function Contents({ headings }: { headings: Heading[] }) {
     let observer: IntersectionObserver;
     function observe() {
       observer?.disconnect();
-      const line = Math.min(155, Math.floor(window.innerHeight / 3));
+      // Match anchor placement even when the tablet also has a sticky contents bar.
+      const inset = parseFloat(getComputedStyle(sections[0]).scrollMarginTop);
+      const line = Math.min(window.innerHeight - 2, inset + 12);
       observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
           if (entry.isIntersecting) setVisible(entry.target.id);
@@ -137,9 +146,15 @@ export function Contents({ headings }: { headings: Heading[] }) {
   ));
   return (
     <nav className="contents" aria-label="Содержание">
-      <p>Содержание</p>
+      <p>Содержание {position}</p>
       <ol ref={list}>{links}</ol>
-      <details ref={menu} onKeyDown={event => {
+      <details ref={menu} onToggle={event => {
+        const details = event.currentTarget;
+        if (!details.open) return;
+        const active = details.querySelector<HTMLElement>('[aria-current="location"]');
+        const nav = details.querySelector("ol");
+        if (nav && active) nav.scrollTop = active.offsetTop - (nav.clientHeight - active.offsetHeight) / 2;
+      }} onKeyDown={event => {
         if (event.key === "Escape") {
           event.currentTarget.open = false;
           event.currentTarget.querySelector("summary")?.focus();
@@ -147,7 +162,10 @@ export function Contents({ headings }: { headings: Heading[] }) {
       }} onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
       }}>
-        <summary><Icon name="contents" size={18} /> Содержание <Icon name="down" size={16} /></summary>
+        <summary>
+          <Icon name="contents" size={18} /> Содержание {position}<Icon name="down" size={16} />
+          <span className="contents-progress" aria-hidden="true" style={{ transform: `scaleX(${number / headings.length})` }} />
+        </summary>
         <ol>{links}</ol>
       </details>
     </nav>

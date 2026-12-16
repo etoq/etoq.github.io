@@ -9,8 +9,10 @@ import {
 type Point = readonly [number, number, number];
 type ScreenPoint = { x: number; y: number; z: number };
 type Camera = {
-  yaw: number;
-  pitch: number;
+  cosYaw: number;
+  sinYaw: number;
+  cosPitch: number;
+  sinPitch: number;
   separation: number;
   cx: number;
   cy: number;
@@ -266,9 +268,12 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
     const preferredCenter = mobile ? Math.min(258, Math.max(205, height * 0.34)) : height * interpolate(sceneCenterY, frame.phase);
     const halfExtent = scale * verticalExtent / 2;
     const arrival = smooth((world.arrival - 0.1) / 0.9);
+    // The same rotation projects every vertex, connector and target this frame.
+    const yaw = interpolate(cameraStops.yaw, frame.phase) + frame.pointerX * 0.085 + (1 - arrival) * 0.2 + velocity * 0.04;
+    const pitch = interpolate(cameraStops.pitch, frame.phase) + frame.pointerY * 0.055 - (1 - arrival) * 0.12 + energy * 0.025;
     return {
-      yaw: interpolate(cameraStops.yaw, frame.phase) + frame.pointerX * 0.085 + (1 - arrival) * 0.2 + velocity * 0.04,
-      pitch: interpolate(cameraStops.pitch, frame.phase) + frame.pointerY * 0.055 - (1 - arrival) * 0.12 + energy * 0.025,
+      cosYaw: Math.cos(yaw), sinYaw: Math.sin(yaw),
+      cosPitch: Math.cos(pitch), sinPitch: Math.sin(pitch),
       separation: interpolate(cameraStops.separation, frame.phase) * (1 + energy * 0.12),
       cx: mix(world.focusX, width * (mobile ? 0.5 : interpolate(sceneCenterX, frame.phase)), arrival),
       cy: mix(world.focusY, clamp(preferredCenter, regionTop + halfExtent, regionBottom - halfExtent), arrival),
@@ -277,10 +282,10 @@ export function createElfRenderer(surface: DrawingSurface, typeface: string) {
   }
 
   function project(point: Point, view: Camera): ScreenPoint {
-    const x = point[0] * Math.cos(view.yaw) + point[2] * Math.sin(view.yaw);
-    const depth = -point[0] * Math.sin(view.yaw) + point[2] * Math.cos(view.yaw);
-    const y = point[1] * Math.cos(view.pitch) - depth * Math.sin(view.pitch);
-    const z = point[1] * Math.sin(view.pitch) + depth * Math.cos(view.pitch);
+    const x = point[0] * view.cosYaw + point[2] * view.sinYaw;
+    const depth = -point[0] * view.sinYaw + point[2] * view.cosYaw;
+    const y = point[1] * view.cosPitch - depth * view.sinPitch;
+    const z = point[1] * view.sinPitch + depth * view.cosPitch;
     return { x: view.cx + x * view.scale, y: view.cy + y * view.scale, z };
   }
 

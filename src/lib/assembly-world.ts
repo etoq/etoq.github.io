@@ -138,6 +138,9 @@ export function createAssemblyWorld() {
   const textures = new Map<string, DrawingSurface>();
   let fontFamily = "monospace";
   let pixelRatio = 1;
+  const railLabels = Array.from({ length: 6 }, (_, rail) =>
+    Array.from({ length: 32 }, (_, row) =>
+      (0x401000 + row * 0x20 + rail * 0x1000).toString(16).padStart(8, "0")));
   const grid = new Path2D();
   const crosses = new Path2D();
   for (let x = -1800; x <= 3600; x += 100) {
@@ -248,7 +251,7 @@ export function createAssemblyWorld() {
         const px = a * x + c * y + e, py = b * x + d * y + f;
         if (px < -margin || py < -margin || px > context.canvas.width + margin || py > context.canvas.height + margin) continue;
         context.fillStyle = row % 4 === 0 ? "#53a38b73" : "#3f786a45";
-        context.fillText((0x401000 + row * 0x20 + (rail + 1) * 0x1000).toString(16).padStart(8, "0"), x + 12, y);
+        context.fillText(railLabels[rail + 1][row], x + 12, y);
         context.fillRect(x - 4, y - 4, 8, 1);
       }
     }

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { monoFontPath } from "@/lib/config";
-import { CONTACT, PROJECTS, initialSelection, sceneValues } from "@/lib/sections";
-import type { Locale } from "@/lib/content";
+import { localPath, monoFontPath } from "@/lib/config";
+import { ARTICLES, PROJECTS, initialSelection, sceneValues } from "@/lib/sections";
+import { articlePath, reports, type Locale } from "@/lib/content";
 import {
-  ELF_FRAME_EVENT, articleNames, materialNames, profileNames,
+  ELF_FRAME_EVENT, materialNames, profileNames,
   type ElfFrame, type SceneRequest, type SceneResponse, type SceneSize, type WorkerInput,
 } from "@/lib/elf";
 import type { createElfRenderer } from "@/lib/elf-renderer";
@@ -30,6 +30,9 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     const controls = controlsRef.current;
     if (!host || !surface || !controls) return;
     const buttons = Array.from(controls.querySelectorAll("button"));
+    const articleLinks = Array.from(controls.querySelectorAll("a"));
+    const items = [...buttons, ...articleLinks];
+    const transforms = new WeakMap<HTMLElement, string>();
     const scenes = Array.from(document.querySelectorAll<HTMLElement>(".story-scene"));
     const controller = new AbortController();
     const { signal } = controller;
@@ -44,7 +47,6 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
     let focus = -1;
     let hover = -1;
     let previousKey = "";
-    const transforms: string[] = [];
     let frame: ElfFrame = latestFrame.current ?? {
       phase: 0, time: 0, pointerX: 0, pointerY: 0, reduced: false,
       selected: initialSelection(), quality: "full",
@@ -85,14 +87,17 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       }
       if (!visible) return;
       const lang = localeRef.current;
+      const isArticle = stage === ARTICLES;
+      const targetsForStage = isArticle ? articleLinks : buttons;
       const key = `${stage}:${lang}:${frame.selected[stage]}`;
       if (key !== previousKey) {
         host.dataset.interactionStage = String(stage);
         controls.dataset.elfScene = String(stage);
         controls.setAttribute("aria-label", groups[lang][stage]);
-        const labels = stage === 0 ? profileNames : stage === PROJECTS ? [".text", ".rodata", ".data"] : articleNames[lang];
+        const labels = stage === PROJECTS ? [".text", ".rodata", ".data"] : profileNames;
+        articleLinks.forEach(link => { link.hidden = !isArticle; });
         buttons.forEach((button, index) => {
-          button.hidden = !targets[index];
+          button.hidden = isArticle || !targets[index];
           if (button.hidden) return;
           button.dataset.labelVisible = String(stage === PROJECTS);
           button.dataset.elfScene = String(stage);
@@ -103,10 +108,11 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
         previousKey = key;
       }
       targets.forEach(({ x, y, width, height }, index) => {
-        const { style } = buttons[index];
+        const item = targetsForStage[index];
+        const { style } = item;
         const transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
-        if (transforms[index] !== transform) {
-          transforms[index] = transform;
+        if (transforms.get(item) !== transform) {
+          transforms.set(item, transform);
           style.transform = transform;
         }
         const w = Math.ceil(width) + "px", h = Math.ceil(height) + "px";
@@ -143,7 +149,8 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
       refresh();
     }, { signal });
     document.addEventListener("visibilitychange", resize, { signal });
-    buttons.forEach((button, index) => {
+    items.forEach(button => {
+      const index = Number(button.dataset.elfItem);
       button.addEventListener("pointerenter", () => { hover = index; refresh(); }, { signal });
       button.addEventListener("pointerleave", () => { hover = -1; refresh(); }, { signal });
       button.addEventListener("focus", () => {
@@ -213,10 +220,16 @@ export default function ElfBackdrop({ locale, onSelect }: { locale: Locale; onSe
           <button type="button" className="elf-hit-target" data-elf-item={index} key={name}
             aria-label={name} onClick={() => {
               const stage = Number(hostRef.current?.dataset.interactionStage);
-              if (Number.isInteger(stage) && stage >= 0 && stage < CONTACT) onSelect(stage, index);
+              if (Number.isInteger(stage) && stage >= 0 && stage < ARTICLES) onSelect(stage, index);
             }}>
             <span className="elf-hit-label">{name}</span>
           </button>
+        ))}
+        {reports.map((report, index) => (
+          <a key={report.slug} className="elf-hit-target elf-report-link" hidden data-elf-item={index}
+            href={localPath(articlePath(report))} hrefLang="ru" aria-label={report[locale].title}
+            onFocus={() => onSelect(ARTICLES, index)}
+            onPointerEnter={event => { if (event.pointerType === "mouse") onSelect(ARTICLES, index); }} />
         ))}
       </div>
     </div>

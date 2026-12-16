@@ -8,7 +8,7 @@ html:has(.reader)::-webkit-scrollbar { display: initial; }
 :where(.reader) button { cursor: pointer; border: 0; background: none; padding: 0; color: inherit; }
 .reader summary { cursor: pointer; }
 .reader .report-meta { font-size: 13px; }
-.site-header.reader-nav { flex-wrap: nowrap; gap: clamp(24px, 3vw, 48px); min-height: var(--nav); }
+.site-header.reader-nav { background: var(--background); flex-wrap: nowrap; gap: clamp(24px, 3vw, 48px); min-height: var(--nav); }
 .reader-nav .nav-link, .reader .footer a {
   display: inline-flex;
   align-items: center;
@@ -246,6 +246,13 @@ html:has(dialog[open]) { overflow: hidden; }
 .related:hover svg { transform: translateX(3px); }
 .reader .footer { margin-top: 32px; border-top: 1px solid var(--line); padding-block: 24px; }
 
+.contents > p { display: flex; gap: 12px; align-items: center; }
+.contents-position {
+  margin-left: auto;
+  color: #99c8bd;
+  font: 400 13px var(--font-mono), monospace;
+  white-space: nowrap;
+}
 @media (max-width: 960px) {
   .reader { max-width: 750px; }
   .article-lead { display: block; border: 0; }
@@ -270,8 +277,19 @@ html:has(dialog[open]) { overflow: hidden; }
     font-size: 16px;
   }
   .contents summary::-webkit-details-marker { display: none; }
-  .contents summary svg:last-child { margin-left: auto; }
-  .contents details[open] summary svg:last-child { transform: rotate(180deg); }
+  .contents details[open] summary svg:last-of-type { transform: rotate(180deg); }
+  .contents-progress {
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: #79ebdb;
+    box-shadow: 0 0 8px #0abab588;
+    transform-origin: left;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .contents-progress { transition: transform 180ms ease-out; }
+  }
   .contents ol {
     position: absolute;
     inset: 100% 0 auto;

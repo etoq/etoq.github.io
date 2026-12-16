@@ -2,6 +2,7 @@ import { sceneValues } from "./sections";
 
 export type Locale = "ru" | "en";
 
+export const homeCover = (locale: Locale) => locale === "en" ? "/og-en.png" : "/og.png";
 export const contactEmail = "eto.sample@proton.me";
 export const profileUrl = "https://github.com/etoq";
 
@@ -13,8 +14,7 @@ export const content = {
     },
     navigation: { about: "Обо мне", learning: "Направления", projects: "Проекты", articles: "Статьи", contact: "Контакты" },
     skip: "Перейти к содержанию",
-    language: "EN — Switch to English",
-    console: { learning: "изучаю", ctf: "участвую" },
+    language: "EN - Switch to English",
     decoded: "Декодированные байты",
     remaining: "байтов осталось",
     motionDescription: "Три байта декодируются с помощью XOR в ник eto. Иллюстрация преобразования данных.",
@@ -35,6 +35,12 @@ export const content = {
     },
     projects: "Проекты",
     articles: "Статьи",
+    series: "Разбор Rekoobe",
+    read: "читать разбор Rekoobe",
+    part: "часть",
+    copyEmail: "Скопировать почту",
+    copied: "скопировано",
+    manualCopy: "адрес выделен, скопируй вручную",
     contact: "Контакты",
     email: "Почта",
     date: "14 декабря 2026",
@@ -49,8 +55,7 @@ export const content = {
     },
     navigation: { about: "About", learning: "Focus", projects: "Projects", articles: "Articles", contact: "Contact" },
     skip: "Skip to content",
-    language: "RU — Переключить на русский",
-    console: { learning: "learning", ctf: "taking part" },
+    language: "RU - Переключить на русский",
     decoded: "Decoded bytes",
     remaining: "bytes remaining",
     motionDescription: "Three bytes are XOR-decoded into the nickname eto. An illustration of data transformation.",
@@ -71,6 +76,12 @@ export const content = {
     },
     projects: "Projects",
     articles: "Articles",
+    series: "Rekoobe analysis",
+    read: "Read part one in Russian",
+    part: "part",
+    copyEmail: "Copy email address",
+    copied: "Copied",
+    manualCopy: "Address selected. Copy it manually.",
     contact: "Contact",
     email: "Email",
     date: "14 December 2026",

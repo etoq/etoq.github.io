@@ -1,6 +1,6 @@
 import { sceneValues } from "./sections";
 
-export type GraphicsQuality = "full" | "lite";
+export type GraphicsQuality = "full" | "lite" | "paused";
 export const ELF_INTRO_DURATION = 1800;
 export const sceneCenterX = sceneValues([0.68, 0.70, 0.72, 0.29]);
 export const sceneCenterY = sceneValues([0.48, 0.44, 0.58, 0.46]);

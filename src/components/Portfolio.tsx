@@ -2,9 +2,9 @@
 
 import Script from "next/script";
 import { useCallback, useEffect, useState } from "react";
-import { articlePath, contactEmail, content, elfContent, profileUrl, reports, type Locale } from "@/lib/content";
+import { articlePath, content, elfContent, homeCover, profileUrl, reports, type Locale } from "@/lib/content";
 import { absoluteUrl, localPath } from "@/lib/config";
-import type { GraphicsQuality } from "@/lib/elf";
+import { articleNames, type GraphicsQuality } from "@/lib/elf";
 import type { SceneState } from "@/lib/scene-state";
 import { SECTION_IDS, SHOW_PROJECTS, PROJECTS, initialSelection, locations } from "@/lib/sections";
 import ElfBackdrop from "./ElfBackdrop";
@@ -14,6 +14,7 @@ import ProjectConsole from "./ProjectConsole";
 import { Icon, ReportMeta } from "./SiteLinks";
 import SignatureMark from "./SignatureMark";
 import GraphicsControl from "./GraphicsControl";
+import EmailContact from "./EmailContact";
 import IntroSequence from "./IntroSequence";
 
 export default function Portfolio({ locale: initialLocale }: { locale: Locale }) {
@@ -42,6 +43,9 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
     document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", content[locale].metadata.description);
     document.querySelector('meta[property="og:locale"]')?.setAttribute("content", locale === "ru" ? "ru_RU" : "en_US");
     document.querySelector('meta[property="og:locale:alternate"]')?.setAttribute("content", locale === "ru" ? "en_US" : "ru_RU");
+    const cover = absoluteUrl(homeCover(locale));
+    document.querySelector('meta[property="og:image"]')?.setAttribute("content", cover);
+    document.querySelector('meta[name="twitter:image"]')?.setAttribute("content", cover);
     const canonical = absoluteUrl(locale === "ru" ? "/" : "/en/");
     document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonical);
     document.querySelector('meta[property="og:url"]')?.setAttribute("content", canonical);
@@ -81,6 +85,9 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                       <p className="elf-operation">{sceneCopy.operations[scene]}</p>
                       <h1 id="about-title" className="scene-title identity-title"><span className="sr-only">{copy.metadata.title}</span><SignatureMark /></h1>
                       <p className="scene-intro hero__lead">{sceneCopy.intro}</p>
+                      <a className="articles-jump btn btn--secondary" href={localPath(articlePath(reports[0]))} hrefLang="ru">
+                        {copy.read}<Icon name="right" size={19} />
+                      </a>
                       <div className="elf-symbols" role="group" aria-label={sceneCopy.choose}>
                         {["linux", "reverse", "ctf"].map((label, item) => (
                           <button type="button" key={label} aria-pressed={selected[0] === item} onClick={() => selectItem(0, item)}>{label}</button>
@@ -95,9 +102,6 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                           <div aria-label={sceneCopy.consoleHint}><AnalysisConsole copy={copy} /></div>
                           <p className="practice-note">{copy.about.practice}</p>
                         </details>
-                        <a className="articles-jump btn btn--secondary" href="#articles">
-                          {locale === "ru" ? "читать статьи" : "Read articles"}<Icon name="down" size={15} />
-                        </a>
                       </div>
                     </>
                   )}
@@ -109,15 +113,15 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                   )}
                   {id === "articles" && (
                     <>
-                      <p className="elf-operation">{sceneCopy.operations[scene]}</p>
-                      <h2 className="scene-title" id="articles-title" aria-label={copy.articles}>{copy.articles}</h2>
+                      <p className="elf-operation">{copy.articles.toLowerCase()} / <time dateTime="2026-12-14">{copy.date}</time></p>
+                      <h2 className="scene-title" id="articles-title" aria-label={copy.series}>{copy.series}</h2>
                       <div className="report-list">
                         {reports.map((report, index) => (
                           <a key={report.slug} className="report-row" href={localPath(articlePath(report))} hrefLang="ru"
                             data-current={selected[scene] === index} onFocus={() => selectItem(scene, index)}
                             onPointerEnter={event => { if (event.pointerType === "mouse") selectItem(scene, index); }}>
-                            <ReportMeta report={report} locale={locale} />
-                            <h3>{report[locale].title}</h3>
+                            <ReportMeta report={report} locale={locale} inSeries />
+                            <h3>{articleNames[locale][index]}</h3>
                             <p>{report[locale].summary}</p>
                             <Icon name="right" />
                           </a>
@@ -130,16 +134,12 @@ export default function Portfolio({ locale: initialLocale }: { locale: Locale })
                       <p className="elf-operation">{sceneCopy.operations[scene]}</p>
                       <h2 className="scene-title" id="contact-title">{copy.contact}</h2>
                       <div className="contact-links">
-                        {[
-                          { label: "GitHub", text: "@etoq", href: profileUrl, icon: "external" as const },
-                          { label: copy.email, text: contactEmail, href: "mailto:" + contactEmail, icon: "mail" as const },
-                        ].map(({ label, text, href, icon }, index) => (
-                          <a key={href} className="btn btn--secondary" href={href} data-current={selected[scene] === index}
-                            onFocus={() => selectItem(scene, index)}
-                            onPointerEnter={event => { if (event.pointerType === "mouse") selectItem(scene, index); }}>
-                            <span>{label}</span><span>{text}</span><Icon name={icon} size={17} />
-                          </a>
-                        ))}
+                        <a className="btn btn--secondary" href={profileUrl} data-current={selected[scene] === 0}
+                          onFocus={() => selectItem(scene, 0)}
+                          onPointerEnter={event => { if (event.pointerType === "mouse") selectItem(scene, 0); }}>
+                          <span>GitHub</span><span>@etoq</span><Icon name="external" size={17} />
+                        </a>
+                        <EmailContact copy={copy} active={selected[scene] === 1} onSelect={() => selectItem(scene, 1)} />
                       </div>
                     </>
                   )}
